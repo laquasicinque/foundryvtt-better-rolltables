@@ -331,7 +331,6 @@
 
                 <td class="result-type">
                     <select name="results.{{i}}.type">
-                        {{selectOptions ../resultTypes selected=result.type}}
                     </select>
                 </td>
 
@@ -355,7 +354,6 @@
                         <!-- END MOD ADD 4535992 -->
                     {{else if result.isDocument}}
                         <select name="results.{{i}}.documentCollection">
-                            {{selectOptions @root.documentTypes selected=result.documentCollection sort=true}}
                         </select>
                         <input class="result-target" name="results.{{i}}.text" type="hidden" value="{{result.text}}"/>
 
@@ -381,7 +379,6 @@
 
                     {{else if result.isCompendium}}
                         <select name="results.{{i}}.documentCollection">
-                            {{selectOptions @root.compendiumPacks selected=result.documentCollection sort=true}}
                         </select>
                         <input class="result-target" name="results.{{i}}.text" type="hidden" value="{{result.text}}"/>
                         <input class="result-brt-custom-name" type="text"

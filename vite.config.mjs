@@ -1,11 +1,5 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import resolve from "@rollup/plugin-node-resolve"; // This resolves NPM modules from node_modules.
-import preprocess from "svelte-preprocess";
-import {
-  postcssConfig,
-  terserConfig,
-  typhonjsRuntime
-} from '@typhonjs-fvtt/runtime/rollup';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import cleanPlugin from 'vite-plugin-clean';
 import { normalizePath } from 'vite';
@@ -19,7 +13,7 @@ import { run } from 'vite-plugin-run'
 // the dev server.
 const s_MODULE_ID = "better-rolltables";
 const s_PACKAGE_ID = "modules/"+s_MODULE_ID;
-const s_ENTRY_JAVASCRIPT = "module.js";
+const s_ENTRY_JAVASCRIPT = "module.ts";
 
 // A short additional string to add to Svelte CSS hash values to make yours unique. This reduces the amount of
 // duplicated framework CSS overlap between many TRL packages enabled on Foundry VTT at the same time. 'ese' is chosen
@@ -60,11 +54,6 @@ export default () => {
     },
 
     css: {
-      // Creates a standard configuration for PostCSS with autoprefixer & postcss-preset-env.
-      postcss: postcssConfig({
-        compress: s_COMPRESS,
-        sourceMap: s_SOURCEMAPS
-      }),
     },
 
     // About server options:
@@ -102,7 +91,7 @@ export default () => {
       target: ['es2022', 'chrome100'],
       terserOptions: s_COMPRESS ? { ...terserConfig(), ecma: 2022 } : void 0,
       lib: {
-        entry: "./" + s_ENTRY_JAVASCRIPT, // "./module.js"
+        entry: "./" + s_ENTRY_JAVASCRIPT, // "./module.ts"
         formats: ["es"],
         fileName: "module",
       },
@@ -125,27 +114,23 @@ export default () => {
       viteStaticCopy({
         targets: [
           {
-            src: normalizePath(path.resolve(__dirname, './src/assets')) + '/[!.]*', // 1️
+            src: normalizePath(path.resolve(__dirname, './src/assets/*')), // 1️
             dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/assets`)), // 2️
           },
+        //   {
+        //     src: normalizePath(path.resolve(__dirname, './src/images/[!.]*')) , // 1️
+        //     dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/images`)), // 2️
+        //   },
+        //   {
+        //     src: normalizePath(path.resolve(__dirname, './src/icons')) + '/[!.]*', // 1️
+        //     dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/icons`)), // 2️
+        //   },
           {
-            src: normalizePath(path.resolve(__dirname, './src/images')) + '/[!.]*', // 1️
-            dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/images`)), // 2️
-          },
-          {
-            src: normalizePath(path.resolve(__dirname, './src/icons')) + '/[!.]*', // 1️
-            dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/icons`)), // 2️
-          },
-          {
-            src: normalizePath(path.resolve(__dirname, './src/templates')) + '/[!.]*', // 1️
+            src: normalizePath(path.resolve(__dirname, './src/templates/**/*')), // 1️
             dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/templates`)), // 2️
           },
           {
-            src: normalizePath(path.resolve(__dirname, './src/lang')) + '/[!.]*',
-            dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/lang`)),
-          },
-          {
-            src: normalizePath(path.resolve(__dirname, './src/languages')) + '/[!.]*',
+            src: normalizePath(path.resolve(__dirname, './src/languages/*.json')),
             dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/languages`)),
           },
           {
@@ -153,47 +138,24 @@ export default () => {
             dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/styles`)),
           },
           {
-            src: normalizePath(path.resolve(__dirname, './src/packs')) + '/[!.^(_?.*)]*', // + '/[!.^(_source)]*',
+            src: normalizePath(path.resolve(__dirname, './src/packs/!(_source)*')) , // + '/[!.^(_source)]*',
             dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/packs`)),
           },
           {
             src: normalizePath(path.resolve(__dirname, './src/module.json')),
             dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/`)),
           },
-		      {
-            src: normalizePath(path.resolve(__dirname, './src/scripts/libs')) + '/[!.]*',
-            dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/scripts/libs`)),
-          },
+		//       {
+        //     src: normalizePath(path.resolve(__dirname, './src/scripts/libs')) + '/[!.]*',
+        //     dest: normalizePath(path.resolve(__dirname, `./dist/${s_MODULE_ID}/scripts/libs`)),
+        //   },
         ],
       }),
-      svelte({
-        compilerOptions: {
-         // Provides a custom hash adding the string defined in `s_SVELTE_HASH_ID` to scoped Svelte styles;
-         // This is reasonable to do as the framework styles in TRL compiled across `n` different packages will
-         // be the same. Slightly modifying the hash ensures that your package has uniquely scoped styles for all
-         // TRL components and makes it easier to review styles in the browser debugger.
-         cssHash: ({ hash, css }) => `svelte-${s_SVELTE_HASH_ID}-${hash(css)}`,
-        },
-        preprocess: preprocess(),
-        onwarn: (warning, handler) => {
-          // Suppress `a11y-missing-attribute` for missing href in <a> links.
-          // Foundry doesn't follow accessibility rules.
-          if (warning.message.includes(`<a> element should have an href attribute`)) {
-            return;
-          }
-
-          // Let Rollup handle all other warnings normally.
-          handler(warning);
-        },
-      }),
-
+      svelte(),
       resolve(s_RESOLVE_CONFIG), // Necessary when bundling npm-linked packages.
 
-      // When s_TYPHONJS_MODULE_LIB is true transpile against the Foundry module version of TRL.
-      s_TYPHONJS_MODULE_LIB && typhonjsRuntime(),
 
       cleanPlugin()
     ]
   };
 };
-
