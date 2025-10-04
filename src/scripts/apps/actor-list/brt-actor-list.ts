@@ -1,7 +1,7 @@
 import { CONSTANTS } from "../../constants/constants.ts";
 import Logger from "../../lib/Logger.ts";
 import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers.ts";
+import { getRollTable, getRollTableSync, getFolder, getCompendiumCollection, getCompendiumCollectionSync, getActor } from "../../lib/getters.ts";
 import API from "../../API.ts";
 import { BRTUtils } from "../../core/utils.ts";
 import { parseAsArray, testRegexTable } from "../../lib/lib.ts";
@@ -86,7 +86,7 @@ export default class BRTActorList extends FormApplication {
 
         const rollTableList = this._gatherTables()
             .reduce((acc, data) => {
-                const rollTable = RetrieveHelpers.getRollTableSync(data.uuid); // fromUuidSync(data.uuid ?? "");
+                const rollTable = getRollTableSync(data.uuid); // fromUuidSync(data.uuid ?? "");
                 if (rollTable) {
                     acc.push({ ...data, name: rollTable.name, img: rollTable.img });
                 }
@@ -301,7 +301,7 @@ export default class BRTActorList extends FormApplication {
         const rollTables = [];
         const rollTableArray = await Promise.all(
             rollTablesArrayBase.map(async ({ quantity, brtType, uuid }) => {
-                const rollTable = await RetrieveHelpers.getRollTableAsync(uuid);
+                const rollTable = await getRollTable(uuid);
                 return {
                     quantity: quantity,
                     brtType: brtType,
@@ -316,7 +316,7 @@ export default class BRTActorList extends FormApplication {
     const update = {};
     let created = 0;
     const rollTableArray = await Promise.all(rollTablesArrayBase.map(async ({quantity, uuid}) => {
-       const rollTable = await RetrieveHelpers.getRollTableAsync(uuid);
+       const rollTable = await getRollTable(uuid);
        return [quantity, uuid, rollTable];
     }));
     for (const [quantity, uuid, rollTable] of rollTableArray) {
@@ -325,7 +325,7 @@ export default class BRTActorList extends FormApplication {
         continue;
       }
       const {total} = await new Roll(quantity, data).evaluate();
-      const rollTableData = await RetrieveHelpers.getRollTableAsync(rollTable);
+      const rollTableData = await getRollTable(rollTable);
       rollTableData.system.quantity = Math.max(1, total);
       if (rollTableData.system.attunement > 1) {
         rollTableData.system.attunement = 1;
@@ -537,7 +537,7 @@ export default class BRTActorList extends FormApplication {
      * @returns {Promise<RollTable[]|boolean>}     The single dropped roll table in an array, or false if invalid.
      */
     async _dropSingleRollTable(data) {
-        const rollTable = await RetrieveHelpers.getRollTableAsync(data.uuid);
+        const rollTable = await getRollTable(data.uuid);
 
         /* TODO
     // Owned roll tables are not allowed.
@@ -602,7 +602,7 @@ export default class BRTActorList extends FormApplication {
      */
     async _dropPack(data) {
         console.log(data);
-        const pack = RetrieveHelpers.getCompendiumCollectionSync(data.collection); // game.packs.get(data.id);
+        const pack = getCompendiumCollectionSync(data.collection); // game.packs.get(data.id);
         if (pack.metadata.type !== "RollTable") {
             Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
@@ -648,13 +648,13 @@ export default class BRTActorList extends FormApplication {
     static async addRollTablesToActorList(actor, data, options = {}) {
         let dataTmp = null;
         if (!dataTmp) {
-            dataTmp = await RetrieveHelpers.getRollTableAsync(data, true);
+            dataTmp = await getRollTable(data, true);
         }
         if (!dataTmp) {
-            dataTmp = await RetrieveHelpers.getFolderAsync(data, true);
+            dataTmp = await getFolder(data, true);
         }
         if (!dataTmp) {
-            dataTmp = await RetrieveHelpers.getCompendiumCollectionAsync(data, true);
+            dataTmp = await getCompendiumCollection(data, true);
         }
         const isFolder = dataTmp instanceof Folder;
         const isTable = dataTmp instanceof RollTable;
@@ -670,7 +670,7 @@ export default class BRTActorList extends FormApplication {
 
         // Case 2: Folder of roll tables dropped.
         if (isFolder) {
-            const folder = await RetrieveHelpers.getFolderAsync(dataTmp);
+            const folder = await getFolder(dataTmp);
             // Must be a folder of roll tables.
             if (folder.type !== "RollTable") {
                 Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
@@ -680,12 +680,12 @@ export default class BRTActorList extends FormApplication {
         }
         // Case 3: RollTable dropped.
         if (isTable) {
-            const rollTable = await RetrieveHelpers.getRollTableAsync(dataTmp);
+            const rollTable = await getRollTable(dataTmp);
             rollTables = [rollTable];
         }
         // Case 4: Compendium dropped.
         if (isPack) {
-            const pack = await RetrieveHelpers.getCompendiumCollectionAsync(dataTmp); // game.packs.get(data.id);
+            const pack = await getCompendiumCollection(dataTmp); // game.packs.get(data.id);
             if (pack.metadata.type !== "RollTable") {
                 Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
                 return false;
@@ -774,7 +774,7 @@ export default class BRTActorList extends FormApplication {
 
         const rollTableArray = await Promise.all(
             listTmp.map(async ({ quantity, brtType, uuid }) => {
-                const rollTable = await RetrieveHelpers.getRollTableAsync(uuid);
+                const rollTable = await getRollTable(uuid);
                 return {
                     rollTable: rollTable,
                     options: {
@@ -850,7 +850,7 @@ export default class BRTActorList extends FormApplication {
      * @return {Promise<void>}
      */
     static async tryToUpdateActorWithBRTActorList(actor, options) {
-        const actorToUpdate = await RetrieveHelpers.getActorAsync(actor, false);
+        const actorToUpdate = await getActor(actor, false);
         if (!actorToUpdate) {
             Logger.warn(`tryToUpdateActorWithBRTActorList | No Actor is been passed`, true);
             return;
@@ -898,7 +898,7 @@ export default class BRTActorList extends FormApplication {
 
         let compendiumsRollTableToCheck = [];
         for (const ref of compendiumsReferencesToCheck) {
-            const comp = await RetrieveHelpers.getCompendiumCollectionAsync(ref, false);
+            const comp = await getCompendiumCollection(ref, false);
             if (comp) {
                 compendiumsRollTableToCheck.push(comp);
             } else {
@@ -907,7 +907,7 @@ export default class BRTActorList extends FormApplication {
         }
 
         for (const pack of compendiumsRollTableToCheck) {
-            const comp = await RetrieveHelpers.getCompendiumCollectionAsync(pack, false);
+            const comp = await getCompendiumCollection(pack, false);
             if (comp) {
                 if (comp.metadata.type === "RollTable") {
                     const documentsRetrieved = await comp.getDocuments();
@@ -933,7 +933,7 @@ export default class BRTActorList extends FormApplication {
         */
 
         for (const rollTableRef of explicitRollTablesToCheck) {
-            const doc = await RetrieveHelpers.getRollTableAsync(rollTableRef, true, false);
+            const doc = await getRollTable(rollTableRef, true, false);
             if (doc) {
                 Logger.info(`tryToUpdateActorWithBRTActorList | Added explicit rollTable '${doc.name}|${doc.uuid}'`);
                 rollTableDocumentsToCheckMap[rollTable.name] ??= [];

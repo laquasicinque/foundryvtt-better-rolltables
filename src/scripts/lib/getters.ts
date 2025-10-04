@@ -1,5 +1,6 @@
 import { createCoercer } from "./coercer";
 import Logger from "./Logger";
+import { stringIsUuid } from "./document-utils";
 
 const gettables = {
     user: {
@@ -136,4 +137,50 @@ function _createSyncGetter<K extends keyof typeof gettables>(
             }
         },
     ) as Fn<GetFromResolvable<InstanceOf<K>>, InstanceOf<K> | undefined>;
+}
+
+/**
+ * Get a token from various input types (Token, TokenDocument, Actor, UUID, ID, or name)
+ */
+export function getTokenSync(target: any): Token | undefined {
+    if (!target) {
+        throw Logger.error(`Token is undefined`, true, target);
+    }
+    if (target instanceof Token) {
+        return target;
+    }
+    if (target instanceof TokenDocument) {
+        return target?.object ?? target;
+    }
+    if (target instanceof Actor) {
+        if (target.token) {
+            return canvas.tokens?.get(target.token.id);
+        } else {
+            return target.prototypeToken as any;
+        }
+    }
+    // This is just a patch for compatibility with others modules
+    if (target.document) {
+        target = target.document;
+    }
+    if (target.uuid) {
+        target = target.uuid;
+    }
+    if (target instanceof Token) {
+        return target;
+    }
+    if (stringIsUuid(target)) {
+        target = fromUuidSync(target);
+    } else {
+        target = canvas.tokens?.placeables.find((t) => t.id === target || t.name === target);
+    }
+    if (!target) {
+        Logger.warn(`Token is not found`, false, target);
+        return;
+    }
+    const token = target?.token ?? target;
+    if (token instanceof TokenDocument) {
+        return token?.object ?? token;
+    }
+    return token;
 }

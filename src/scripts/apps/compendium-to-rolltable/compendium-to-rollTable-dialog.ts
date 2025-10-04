@@ -1,6 +1,6 @@
 import { CONSTANTS } from "../../constants/constants";
 import Logger from "../../lib/Logger";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers";
+import { getCompendiumCollection } from "../../lib/getters";
 
 /**
  * @href https://gist.github.com/crazycalya/0cd20cd12b1a344d21302a794cb229ff
@@ -225,7 +225,7 @@ export class CompendiumToRollTableDialog extends Dialog {
                                 })
                                 .get();
 
-                            const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(selected, false, false);
+                            const myPack = await getCompendiumCollection(selected, false, false);
                             let compendium = myPack;
 
                             let msg = {
@@ -276,7 +276,7 @@ export class CompendiumToRollTableDialog extends Dialog {
         // html.find('select[name="compendiumSelect"]').on('change', async (e) => {
         //     let selectedOptionValue = $(e.currentTarget).val();
         //     let selectedOptionName = html.find(`option[value="${selectedOptionValue}"]`).val();
-        //     let thisPack = await RetrieveHelpers.getCompendiumCollectionAsync(selectedOptionName, false, false);
+        //     let thisPack = await getCompendiumCollection(selectedOptionName, false, false);
 
         //     // Get all of the "type" properties within the pack and save it to an array
         //     let types = await thisPack.getIndex().then(index => {

@@ -9,7 +9,7 @@ import { StoryChatCard } from "./tables/story/story-chat-card.ts";
 import { BetterChatCard } from "./tables/better/brt-chat-card.ts";
 import { BetterRollTable } from "./core/brt-table.ts";
 import Logger from "./lib/Logger.ts";
-import { RetrieveHelpers } from "./lib/retrieve-helpers.ts";
+import { getRollTable, getRollTableSync, getCompendiumCollection } from "./lib/getters.ts";
 
 export class BetterTables {
     constructor() {
@@ -244,7 +244,7 @@ export class BetterTables {
     // async updateSpellCache(pack) {
     //   if (game.user.isGM) {
     //     const defaultPack = game.settings.get(CONSTANTS.MODULE_ID, CONSTANTS.SPELL_COMPENDIUM_KEY),
-    //       spellCompendium = await RetrieveHelpers.getCompendiumCollectionAsync(defaultPack);
+    //       spellCompendium = await getCompendiumCollection(defaultPack);
 
     //     if ((!pack && spellCompendium) || pack === defaultPack) {
     //       const spellCompendiumIndex = await spellCompendium.getIndex({
@@ -346,7 +346,7 @@ export class BetterTables {
      * @param {String} rolltableId ID of the rolltable to roll
      */
     static async menuCallBackRollTable(rolltableId) {
-        const rolltable = RetrieveHelpers.getRollTableSync(rolltableId);
+        const rolltable = getRollTableSync(rolltableId);
         await API.betterTableRoll(rolltable);
     }
 
@@ -474,10 +474,10 @@ export class BetterTables {
             rerollButton.click(async () => {
                 let rolltable;
                 if (pack && id) {
-                    const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(pack, true, false);
+                    const myPack = await getCompendiumCollection(pack, true, false);
                     rolltable = await myPack?.getDocument(id);
                 } else {
-                    rolltable = RetrieveHelpers.getRollTableSync(id, true);
+                    rolltable = getRollTableSync(id, true);
                 }
                 if (rolltable) {
                     const chatData = await BetterTables.prepareCardData(rolltable);
@@ -517,10 +517,10 @@ export class BetterTables {
             // Open link
             let document;
             if (pack && id) {
-                const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(pack, true, false);
+                const myPack = await getCompendiumCollection(pack, true, false);
                 document = await myPack?.getDocument(id);
             } else {
-                document = RetrieveHelpers.getRollTableSync(id, true);
+                document = getRollTableSync(id, true);
             }
             if (document) {
                 const openLink = $(
@@ -586,7 +586,7 @@ export class BetterTables {
                 .each(async (index, link) => {
                     const id = $(link).data("id");
                     const uuid = $(link).data("uuid");
-                    const rolltable = await RetrieveHelpers.getRollTableAsync(uuid);
+                    const rolltable = await getRollTable(uuid);
                     if (rolltable) {
                         const rollNode = $(
                             `<a class="better-rolltables-roll-table-roll-link" title="${game.i18n.localize(
@@ -606,7 +606,7 @@ export class BetterTables {
                 .find("a.content-link[data-pack]")
                 .each(async (index, link) => {
                     const packName = $(link).data("pack");
-                    const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(packName, true, false);
+                    const myPack = await getCompendiumCollection(packName, true, false);
                     const pack = myPack;
                     if (!pack) {
                         return;
@@ -689,7 +689,7 @@ export class BetterTables {
                 .find("a.content-link[data-uuid^='RollTable']")
                 .each((index, link) => {
                     const id = $(link).data("id");
-                    const rolltable = RetrieveHelpers.getRollTableSync(id);
+                    const rolltable = getRollTableSync(id);
 
                     const rollNode = $(
                         `<a class="better-rolltables-roll-table-roll-link" title="${game.i18n.localize(
@@ -706,7 +706,7 @@ export class BetterTables {
                 .find("a.content-link[data-pack]")
                 .each(async (index, link) => {
                     const packName = $(link).data("pack");
-                    const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(packName, true, false);
+                    const myPack = await getCompendiumCollection(packName, true, false);
                     const pack = myPack;
                     if (!pack) {
                         return;

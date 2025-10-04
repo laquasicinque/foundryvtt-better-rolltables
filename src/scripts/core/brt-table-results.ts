@@ -5,7 +5,6 @@ import { BetterRollTable } from "./brt-table.ts";
 import { isEmptyObject, isRealBoolean } from "../lib/lib.ts";
 import Logger from "../lib/Logger.ts";
 import ItemPilesHelpers from "../lib/item-piles-helpers.ts";
-import { RetrieveHelpers } from "../lib/retrieve-helpers.ts";
 
 export class BetterResults {
     results: unknown[];

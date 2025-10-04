@@ -1,6 +1,6 @@
 import { isEmptyObject } from "./lib";
 import Logger from "./Logger";
-import { RetrieveHelpers } from "./retrieve-helpers";
+import { getRollTable, getActor, getTokenSync } from "./getters";
 
 export default class ItemPilesHelpers {
     static FLAGS = {
@@ -417,7 +417,7 @@ export default class ItemPilesHelpers {
      * @returns {Promise<Array<Item>>}                              An array of object containing the item data and their quantity
      */
     static async populateActorOrTokenViaTable(targetActor, tableReference, options = {}) {
-        const table = await RetrieveHelpers.getRollTableAsync(tableReference);
+        const table = await getRollTable(tableReference);
         const newOptions = foundry.utils.mergeObject(
             {
                 timesToRoll: "1",
@@ -495,7 +495,7 @@ export default class ItemPilesHelpers {
      * @returns {Promise<ItemData[]>} Item Data Array
      */
     static async rollTable(tableReference, options) {
-        const table = await RetrieveHelpers.getRollTableAsync(tableReference);
+        const table = await getRollTable(tableReference);
 
         const formula = table.formula;
         const resetTable = !!options.resetTable; // true;
@@ -1263,7 +1263,7 @@ export default class ItemPilesHelpers {
      * @param {Token/TokenDocument/string} token
      */
     static async unlinkToken(token) {
-        const tokenTarget = RetrieveHelpers.getTokenSync(token);
+        const tokenTarget = getTokenSync(token);
         if (tokenTarget instanceof Token) {
             await tokenTarget.document.update({ actorLink: false });
         } else if (tokenTarget instanceof TokenDocument) {
@@ -1278,7 +1278,7 @@ export default class ItemPilesHelpers {
      * @param {Token/TokenDocument/string} token
      */
     static async unlinkActor(actor) {
-        const actorTarget = await RetrieveHelpers.getActorAsync(actor);
+        const actorTarget = await getActor(actor);
         const isNowLinked = actorTarget.prototypeToken.actorLink;
         if (isNowLinked) {
             actorTarget.update({ "token.actorLink": false });
@@ -1292,7 +1292,7 @@ export default class ItemPilesHelpers {
      * @param {Token/TokenDocument/string} token
      */
     static async linkActor(actor) {
-        const actorTarget = await RetrieveHelpers.getActorAsync(actor);
+        const actorTarget = await getActor(actor);
         const isNowLinked = actorTarget.prototypeToken.actorLink;
         if (!isNowLinked) {
             actorTarget.update({ "token.actorLink": true });

@@ -7,7 +7,7 @@ import { StoryChatCard } from "../tables/story/story-chat-card.ts";
 import { HarvestChatCard } from "../tables/harvest/harvest-chat-card.ts";
 import { BetterChatCard } from "../tables/better/brt-chat-card.ts";
 import Logger from "../lib/Logger.ts";
-import { RetrieveHelpers } from "../lib/retrieve-helpers.ts";
+import { getCompendiumCollection, getRollTableSync } from "../lib/getters.ts";
 import { BRTHarvestHelpers } from "../tables/harvest/harvest-helpers.ts";
 
 export class BetterRollTable {
@@ -676,12 +676,12 @@ export class BetterRollTable {
                 if (result.type === CONST.TABLE_RESULT_TYPES.DOCUMENT) {
                     documentName = result.documentCollection;
                 } else if (result.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
-                    pack = await RetrieveHelpers.getCompendiumCollectionAsync(result.documentCollection, false, false);
+                    pack = await getCompendiumCollection(result.documentCollection, false, false);
                     documentName = pack?.documentName;
                 }
                 if (documentName === "RollTable") {
                     const id = result.documentId;
-                    const innerTable = pack ? await pack.getDocument(id) : RetrieveHelpers.getRollTableSync(id, true);
+                    const innerTable = pack ? await pack.getDocument(id) : getRollTableSync(id, true);
                     if (innerTable) {
                         const innerOptions = this.options;
                         innerOptions.rollAsTableType = this.options.rollAsTableTypeAllTheTables
@@ -1085,7 +1085,7 @@ export class BetterRollTable {
 
                 let innerTable;
                 if (entry.type === CONST.TABLE_RESULT_TYPES.DOCUMENT && entry.documentCollection === "RollTable") {
-                    innerTable = RetrieveHelpers.getRollTableSync(entry.documentId, true);
+                    innerTable = getRollTableSync(entry.documentId, true);
                 } else if (entry.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
                     const entityInCompendium = await BRTUtils.findInCompendiumByName(
                         entry.documentCollection,

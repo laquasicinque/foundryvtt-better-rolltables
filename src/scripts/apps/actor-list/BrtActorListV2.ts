@@ -2,7 +2,6 @@ import type { DeepPartial } from "fvtt-types/utils";
 import { CONSTANTS } from "../../constants/constants.ts";
 import Logger from "../../lib/Logger.ts";
 import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers.ts";
 import API from "../../API.ts";
 import { BRTUtils } from "../../core/utils.ts";
 import { localize } from "../../../utils/localize.js";
@@ -488,7 +487,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
 
         const rollTableArray = await Promise.all(
             listTmp.map(async ({ quantity, brtType, uuid }) => {
-                const rollTable = await RetrieveHelpers.getRollTableAsync(uuid);
+                const rollTable = await getRollTable(uuid);
                 return {
                     rollTable: rollTable,
                     options: {

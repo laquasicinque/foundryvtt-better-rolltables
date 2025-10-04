@@ -5,7 +5,7 @@ import SETTINGS from "../../constants/settings";
 import { BRTBetterHelpers } from "../../tables/better/brt-helper";
 import { BRTUtils } from "../../core/utils";
 import Logger from "../../lib/Logger";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers";
+import { getCompendiumCollection } from "../../lib/getters";
 import ItemPilesHelpers from "../../lib/item-piles-helpers";
 import { isEmptyObject } from "../../lib/lib";
 import { localize } from "../../../utils/localize";
@@ -215,7 +215,7 @@ export class RollTableToActorHelpers {
                 try {
                     const collection =
                         game.collections.get(r.documentCollection) ??
-                        (await RetrieveHelpers.getCompendiumCollectionAsync(r.documentCollection, true, false));
+                        (await getCompendiumCollection(r.documentCollection, true, false));
                     document = (await collection?.get(r.documentId)) ?? (await collection?.getDocument(r.documentId));
                 } catch (e) {
                     // DO NOTHING
@@ -225,7 +225,7 @@ export class RollTableToActorHelpers {
             try {
                 const collection =
                     game.collections.get(r.documentCollection) ??
-                    (await RetrieveHelpers.getCompendiumCollectionAsync(r.documentCollection, true, false));
+                    (await getCompendiumCollection(r.documentCollection, true, false));
                 document = (await collection?.get(r.documentId)) ?? (await collection?.getDocument(r.documentId));
             } catch (e) {
                 // DO NOTHING

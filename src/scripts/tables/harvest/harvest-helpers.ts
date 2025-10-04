@@ -15,7 +15,7 @@ import {
     tryToConvertToNumber,
     tryToConvertToNumberSync,
 } from "../../lib/lib";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers";
+import { getRollTable, getRollTableSync } from "../../lib/getters";
 
 export class BRTHarvestHelpers {
     /**
@@ -213,7 +213,7 @@ export class BRTHarvestHelpers {
      * @returns {Promise<number>} The minimal dc founded or 0 otherwise
      */
     static async retrieveMinDCOnTable(tableEntity) {
-        const table = await RetrieveHelpers.getRollTableAsync(tableEntity);
+        const table = await getRollTable(tableEntity);
         const dcs = [];
         let results = table.results?.contents || [];
 
@@ -256,7 +256,7 @@ export class BRTHarvestHelpers {
      * @returns {number} The minimal dc founded or 0 otherwise
      */
     static retrieveMinDCOnTableSync(tableEntity) {
-        const table = RetrieveHelpers.getRollTableSync(tableEntity);
+        const table = getRollTableSync(tableEntity);
         const dcs = [];
         let results = table.results?.contents || [];
 

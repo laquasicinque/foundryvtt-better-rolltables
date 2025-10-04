@@ -1,6 +1,7 @@
 import { CONSTANTS } from "../constants/constants";
 import Logger from "./Logger";
-import { RetrieveHelpers } from "./retrieve-helpers";
+import { getCompendiumCollection, getCompendiumCollectionSync } from "./getters";
+import { getUuid } from "./document-utils";
 
 export default class CompendiumsHelpers {
     /**
@@ -47,7 +48,7 @@ export default class CompendiumsHelpers {
         if (!packId) {
             throw Logger.error(`No packId is been passed`);
         }
-        let compendium = await RetrieveHelpers.getCompendiumCollectionAsync(packId, true, false);
+        let compendium = await getCompendiumCollection(packId, true, false);
         return compendium;
         // return game.packs.get(packId);
     }
@@ -56,7 +57,7 @@ export default class CompendiumsHelpers {
         if (!packId) {
             throw Logger.error(`No packId is been passed`);
         }
-        let compendium = await RetrieveHelpers.getCompendiumCollectionSync(packId, false, false);
+        let compendium = await getCompendiumCollectionSync(packId, false, false);
         return compendium;
         // return game.packs.get(packId);
     }
@@ -65,7 +66,7 @@ export default class CompendiumsHelpers {
         if (!packId) {
             throw Logger.error(`No packId is been passed`);
         }
-        let compendium = await RetrieveHelpers.getCompendiumCollectionAsync(packId, false, false);
+        let compendium = await getCompendiumCollection(packId, false, false);
         const { name, type, id, uuid } = options;
         const document = (await compendium?.getDocuments()).find((compendiumDocument) => {
             let isFound = true;
@@ -90,7 +91,7 @@ export default class CompendiumsHelpers {
         if (!packId) {
             throw Logger.error(`No packId is been passed`);
         }
-        let compendium = RetrieveHelpers.getCompendiumCollectionSync(packId, true, false);
+        let compendium = getCompendiumCollectionSync(packId);
         const { name, type, id, uuid } = options;
         const document = compendium.index.find((compendiumDocument) => {
             let isFound = true;
@@ -183,7 +184,7 @@ export default class CompendiumsHelpers {
         if (!packId) {
             throw Logger.error(`No packId is been passed`);
         }
-        const uuid = RetrieveHelpers.getUuid(documentReference);
+        const uuid = getUuid(documentReference);
         if (!uuid) {
             Logger.warn(`Cannot find document with '${documentReference}'`);
             return;

@@ -5,7 +5,6 @@
     import { CONSTANTS } from "../../constants/constants.js";
     import DragDropBox from "../../../components/DrapDropBox.svelte";
     import Logger from "../../lib/Logger.js";
-    import { RetrieveHelpers } from "../../lib/retrieve-helpers.js";
     import { BRTUtils } from "../../core/utils.js";
     import { getCompendiumCollection, getRollTable } from "../../lib/getters.js";
 

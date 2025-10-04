@@ -16,7 +16,7 @@ import { isRealBoolean, parseAsArray } from "./lib/lib.ts";
 import { BetterRollTable } from "./core/brt-table.ts";
 import Logger from "./lib/Logger.ts";
 import ItemPilesHelpers from "./lib/item-piles-helpers.ts";
-import { RetrieveHelpers } from "./lib/retrieve-helpers.ts";
+import { getRollTable, getActor } from "./lib/getters.ts";
 import { BRTUtils } from "./core/utils.ts";
 
 interface BetterTableRollOptions {
@@ -77,7 +77,7 @@ const API = {
             Logger.warn(`roll | No reference to a rollTable is been passed`, true);
             return;
         }
-        const table = await RetrieveHelpers.getRollTableAsync(tableEntity);
+        const table = await getRollTable(tableEntity);
         const brtTable = new BetterRollTable(table, options);
         await brtTable.initialize();
         const resultBrt = await brtTable.betterRoll();
@@ -119,7 +119,7 @@ const API = {
             Logger.warn(`betterTableRoll | No reference to a rollTable is been passed`, true);
             return;
         }
-        const table = await RetrieveHelpers.getRollTableAsync(tableEntity);
+        const table = await getRollTable(tableEntity);
         return await this.betterTables.betterTableRoll(table, options);
         // TODO
         // if(game.user.isGM) {
@@ -157,7 +157,7 @@ const API = {
             Logger.warn(`betterTableRollV2 | No reference to a rollTable is been passed`, true);
             return;
         }
-        const table = await RetrieveHelpers.getRollTableAsync(tableEntity);
+        const table = await getRollTable(tableEntity);
         return await this.betterTables.betterTableRollV2(table, options);
         // TODO
         // if(game.user.isGM) {
@@ -792,7 +792,7 @@ const API = {
      * @returns {Promise<RollTable[]>}
      */
     async addRollTablesToActorList(actor, data, options = {}) {
-        const actorTmp = await RetrieveHelpers.getActorAsync(actor);
+        const actorTmp = await getActor(actor);
         // if (typeof data !== "string") {
         //     throw Logger.error("addRollTablesToActorList | data must be of type string");
         // }
@@ -809,7 +809,7 @@ const API = {
      */
     async retrieveActorList(actor, options) {
         const brtTypes = parseAsArray(options.brtTypes);
-        const actorTmp = await RetrieveHelpers.getActorAsync(actor);
+        const actorTmp = await getActor(actor);
         return await BRTActorList.retrieveActorList(actorTmp, brtTypes);
     },
 
@@ -822,7 +822,7 @@ const API = {
      */
     async retrieveItemsDataFromRollTableResultActorList(actor, options) {
         const brtTypes = parseAsArray(options.brtTypes);
-        const actorTmp = await RetrieveHelpers.getActorAsync(actor);
+        const actorTmp = await getActor(actor);
         const brtActorList = await this.retrieveActorList(actorTmp, {
             brtTypes: brtTypes,
         });

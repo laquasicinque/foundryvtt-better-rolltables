@@ -3,7 +3,7 @@ import { CONSTANTS } from "../constants/constants";
 import { getRollMode, isRealBoolean, isRealBooleanOrElseNull, isRealNumber, parseAsArray } from "../lib/lib";
 import SETTINGS from "../constants/settings";
 import Logger from "../lib/Logger";
-import { RetrieveHelpers } from "../lib/retrieve-helpers";
+import { getRollTable, getCompendiumCollection } from "../lib/getters";
 
 export class BRTUtils {
     static addRollModeToChatData(chatData, rollMode) {
@@ -38,7 +38,7 @@ export class BRTUtils {
      * @returns {Item}
      */
     static async findInCompendiumByName(compendiumName, entityName) {
-        const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(compendiumName, true, false);
+        const myPack = await getCompendiumCollection(compendiumName, true, false);
         const compendium = myPack;
         if (compendium) {
             const entry = compendium.index.getName(entityName);
@@ -68,7 +68,7 @@ export class BRTUtils {
     }
 
     static async findInCompendiumById(compendiumName, entityId) {
-        const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(compendiumName, false, false);
+        const myPack = await getCompendiumCollection(compendiumName, false, false);
         return await myPack?.getDocument(entityId);
     }
 
@@ -106,7 +106,7 @@ export class BRTUtils {
      * @returns {object} item from compendium
      */
     static async getRandomItemFromCompendium(compendium) {
-        const myPack = await RetrieveHelpers.getCompendiumCollectionAsync(compendium, true, false);
+        const myPack = await getCompendiumCollection(compendium, true, false);
         const pack = myPack;
         if (!pack) {
             return;
@@ -463,7 +463,7 @@ export class BRTUtils {
      * @returns {Promise<Item[]>}
      */
     static async extractItemsFromRollTable(tableEntity) {
-        const table = await RetrieveHelpers.getRollTableAsync(tableEntity);
+        const table = await getRollTable(tableEntity);
         const TYPES = CONST.TABLE_RESULT_TYPES;
         // Must have valid results embedded.
         const uuids = table.results

@@ -3,7 +3,7 @@ import { BRTUtils } from "../../core/utils.ts";
 import { CONSTANTS } from "../../constants/constants.ts";
 import { BetterRollTable } from "../../core/brt-table.ts";
 import Logger from "../../lib/Logger.ts";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers.ts";
+import { getRollTableSync } from "../../lib/getters.ts";
 
 export class StoryBuilder {
     constructor(tableEntity) {
@@ -176,7 +176,7 @@ export class StoryBuilder {
             if (compendiumName) {
                 table = await BRTUtils.findInCompendiumById(compendiumName, tableId);
             } else {
-                table = RetrieveHelpers.getRollTableSync(tableId, true);
+                table = getRollTableSync(tableId);
             }
 
             if (!table) {

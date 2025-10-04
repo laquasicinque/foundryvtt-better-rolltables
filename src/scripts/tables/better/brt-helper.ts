@@ -3,7 +3,7 @@ import { BRTUtils } from "../../core/utils.ts";
 import Logger from "../../lib/Logger.ts";
 import CompendiumsHelpers from "../../lib/compendiums-helpers.ts";
 import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
-import { RetrieveHelpers } from "../../lib/retrieve-helpers.ts";
+import { getCompendiumCollection } from "../../lib/getters.ts";
 
 export class BRTBetterHelpers {
     /**
@@ -143,7 +143,7 @@ export class BRTBetterHelpers {
         if (!findDocument) {
             if (result.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
                 // Compendium.world.prodottifiniti.Item.cGvOfBMe8XQjL8ra
-                let compendium = await RetrieveHelpers.getCompendiumCollectionAsync(
+                let compendium = await getCompendiumCollection(
                     result.documentCollection,
                     true,
                     false,
