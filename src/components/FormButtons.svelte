@@ -10,7 +10,7 @@
     };
 
     type FormButtonsProps = {
-        buttons: ExtendedButton[];
+        buttons: readonly ExtendedButton[];
     };
 
     let { buttons: buttonsProp = [] }: FormButtonsProps = $props();

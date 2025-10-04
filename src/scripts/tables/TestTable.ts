@@ -1,6 +1,6 @@
 import type { DeepPartial } from "fvtt-types/utils";
 import { CONSTANTS } from "../constants/constants";
-import { SvelteApplicationMixin, type Configuration } from "../lib/SvelteApplicationMixin.svelte";
+import { SvelteApplicationMixin, type SvelteAppConfiguration } from "../lib/SvelteApplicationMixin.svelte";
 import TestTableComp from "./TestTable.svelte";
 
 export class TestTable extends SvelteApplicationMixin(foundry.applications.api.DocumentSheetV2) {
@@ -42,7 +42,7 @@ export class TestTable extends SvelteApplicationMixin(foundry.applications.api.D
             reset: this.#resetTable,
             draw: this.#draw,
         },
-    } satisfies DeepPartial<Configuration>;
+    } satisfies DeepPartial<SvelteAppConfiguration>;
 
     #mode: "edit" | "view" = "view";
 

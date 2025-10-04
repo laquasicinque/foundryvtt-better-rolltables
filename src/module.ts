@@ -1,26 +1,12 @@
-import { CONSTANTS } from "./scripts/constants/constants.ts";
 import { BetterRolltableHooks } from "./scripts/hooks/init.ts";
 import Logger from "./scripts/lib/Logger.ts";
 import { registerSocket } from "./scripts/socket.ts";
-
-import { Iter } from "it-al";
-
-//   BetterRolltableHooks.init();
 
 /* ------------------------------------ */
 /* Initialize module */
 /* ------------------------------------ */
 Hooks.once("init", async () => {
-    // Logger.log(`${CONSTANTS.MODULE_ID} | Initializing ${CONSTANTS.MODULE_ID}`);
-
-    // Register custom module settings
-    //   registerSettings();
-    //   initHooks();
-
     BetterRolltableHooks.foundryInit();
-
-    // Preload Handlebars templates
-    // await preloadTemplates();
 });
 
 /* ------------------------------------ */
@@ -38,24 +24,9 @@ Hooks.once("setup", () => {
 Hooks.once("ready", async () => {
     setTimeout(() => {
         if (game.user.isGM) {
-            // Do anything once the module is ready
-            // if (!game.modules.get('lib-wrapper')?.active && game.user?.isGM) {
-            //   let word = 'install and activate';
-            //   if (game.modules.get('lib-wrapper')) word = 'activate';
-            //   throw Logger.error(`Requires the 'libWrapper' module. Please ${word} it.`);
-            // }
-            if (!game.modules.get("socketlib")?.active && game.user?.isGM) {
-                let word = "install and activate";
-                if (game.modules.get("socketlib")) word = "activate";
-                throw Logger.error(`Requires the 'socketlib' module. Please ${word} it.`);
-            }
-            if (!game.modules.get("item-piles")?.active && game.user?.isGM) {
-                let word = "install and activate";
-                if (game.modules.get("item-piles")) word = "activate";
-                throw Logger.error(`Requires the 'item-piles' module. Please ${word} it.`);
-            }
+            ensureModuleActive("socketlib");
+            ensureModuleActive("item-piles");
         }
-        //   ReadyHooks();
         BetterRolltableHooks.foundryReady();
     }, 100);
 });
@@ -63,3 +34,12 @@ Hooks.once("ready", async () => {
 Hooks.once("socketlib.ready", () => {
     registerSocket();
 });
+
+function ensureModuleActive(moduleName: keyof RequiredModules) {
+    const moduleData = game.modules.get(moduleName);
+    if (!moduleData?.active) {
+        let action = "install and activate";
+        if (game.modules.get(moduleName)) action = "activate";
+        throw Logger.error(`Requires the "${moduleName}" module. Please ${action} it.`);
+    }
+}

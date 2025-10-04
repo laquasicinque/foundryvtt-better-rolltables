@@ -417,22 +417,25 @@ export class BRTUtils {
         return itemsData;
     }
 
-    static isTableResultText(result) {
+    static isTableResultText(result: TableResult) {
         return result?.type === CONST.TABLE_RESULT_TYPES.TEXT;
     }
 
-    static isTableResultDocument(result) {
+    static isTableResultDocument(result: TableResult) {
         return result?.type === CONST.TABLE_RESULT_TYPES.DOCUMENT;
     }
 
-    static isTableResultCompendium(result) {
+    static isTableResultCompendium(result: TableResult) {
         return result?.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM;
     }
 
-    static retrieveBRTType(tableEntity, rollAsTableType = null, returnFlag = false) {
-        let brtTypeToCheck = rollAsTableType
-            ? rollAsTableType
-            : foundry.utils.getProperty(tableEntity, `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.TABLE_TYPE_KEY}`);
+    static retrieveBRTType(
+        tableEntity: RollTable,
+        rollAsTableType: string | null = null,
+        returnFlag = false,
+    ): string | null {
+        let brtTypeToCheck: string | null =
+            rollAsTableType || (tableEntity.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY) as string);
         if (returnFlag) {
             return brtTypeToCheck;
         }
@@ -445,13 +448,9 @@ export class BRTUtils {
         return brtTypeToCheck;
     }
 
-    static retrieveBRTRollAmount(tableEntity, rollAmount = null) {
-        let brtRollAmountToCheck = rollAmount
-            ? rollAmount
-            : foundry.utils.getProperty(
-                  tableEntity,
-                  `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_AMOUNT_KEY}`,
-              );
+    static retrieveBRTRollAmount(tableEntity: RollTable & { quantity?: string }, rollAmount: string | null = null) {
+        let brtRollAmountToCheck =
+            rollAmount || (tableEntity.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_AMOUNT_KEY) as string);
         if (!brtRollAmountToCheck && tableEntity.quantity) {
             brtRollAmountToCheck = tableEntity.quantity;
         }
@@ -463,7 +462,7 @@ export class BRTUtils {
      * @param {RollTable|string|UUID} tableEntity
      * @returns {Promise<Item[]>}
      */
-    static async extractItemsFromRollTAble(tableEntity) {
+    static async extractItemsFromRollTable(tableEntity) {
         const table = await RetrieveHelpers.getRollTableAsync(tableEntity);
         const TYPES = CONST.TABLE_RESULT_TYPES;
         // Must have valid results embedded.

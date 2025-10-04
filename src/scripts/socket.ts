@@ -1,7 +1,8 @@
 import API from "./API.ts";
 import { CONSTANTS } from "./constants/constants.ts";
 
-export let betterRolltablesSocket;
+export let betterRolltablesSocket: Socketlib.SocketlibSocket;
+
 export function registerSocket() {
     //Logger.debug("Registered betterRolltablesSocket");
     if (betterRolltablesSocket) {
@@ -28,6 +29,6 @@ export function registerSocket() {
     betterRolltablesSocket.register("invokeBetterTableRollArr", (...args) => API.invokeBetterTableRollArr(...args));
 
     // Basic
-    game.modules.get(CONSTANTS.MODULE_ID).socket = betterRolltablesSocket;
+    game.modules.get(CONSTANTS.MODULE_ID).libsocket = betterRolltablesSocket;
     return betterRolltablesSocket;
 }

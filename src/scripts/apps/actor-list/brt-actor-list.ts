@@ -9,7 +9,13 @@ import { localize } from "../../../utils/localize.js";
 import { BRTActorListV2 } from "./BrtActorListV2.ts";
 
 export default class BRTActorList extends FormApplication {
-    static initializeActorList(app, headerButtons: any[]) {
+    actor: foundry.documents.Actor.Implementation;
+    clone: foundry.documents.Actor.Implementation;
+
+    static initializeActorList(
+        app: foundry.applications.api.DocumentSheetV2<foundry.documents.Actor.Implementation>,
+        headerButtons: any[],
+    ) {
         if (!game.user.isGM) {
             return;
         }
@@ -18,13 +24,11 @@ export default class BRTActorList extends FormApplication {
             icon: "fa-solid fa-table-rows",
             onclick: async () => {
                 new BRTActorList(app.document).render(true);
-                new BRTActorListV2(app.document).render(true);
-                console.log("Wahoo");
+                new BRTActorListV2({ actor: app.document }).render({ force: true });
             },
             onClick: async () => {
                 new BRTActorList(app.document).render(true);
-                new BRTActorListV2(app.document).render(true);
-                console.log("Wahoo!");
+                new BRTActorListV2({ actor: app.document }).render({ force: true });
             },
             label: localize(`${CONSTANTS.MODULE_ID}.label.HeaderActorList`),
         } as Partial<Record<string, unknown>>;
@@ -36,7 +40,7 @@ export default class BRTActorList extends FormApplication {
         headerButtons.unshift(listButton);
     }
 
-    constructor(actor, options = {}) {
+    constructor(actor: foundry.documents.Actor.Implementation, options = {}) {
         super(actor, options);
         this.actor = actor;
         this.clone = actor.clone({}, { keepId: true });

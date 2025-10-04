@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getContext } from "svelte";
     import FormButtons from "../../components/FormButtons.svelte";
-    import type { Configuration } from "../lib/SvelteApplicationMixin.svelte";
+    import type { SvelteAppConfiguration } from "../lib/SvelteApplicationMixin.svelte";
     import { preventDefault } from "svelte/legacy";
     import { triggerUpdates } from "../libs/reactiveSheet.svelte";
     import FormGroup from "../../components/FormGroup.svelte";

@@ -8,11 +8,19 @@ import { BRTUtils } from "../../core/utils.ts";
 import { localize } from "../../../utils/localize.js";
 import { SvelteApplicationMixin, type Configuration } from "../../lib/SvelteApplicationMixin.svelte.ts";
 import BrtActorListComponent from "./BrtActorList.svelte";
+import { Iter } from "it-al";
+import {
+    getCompendiumCollection,
+    getCompendiumCollectionSync,
+    getFolder,
+    getRollTable,
+    getRollTableSync,
+} from "../../lib/getters.ts";
 
-export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.api.ApplicationV2) {
-    declare actor: Actor;
-    declare clone: Actor;
-
+type Actor = foundry.documents.Actor.Implementation;
+export class BRTActorListV2 extends SvelteApplicationMixin(
+    foundry.applications.api.ApplicationV2<any, Configuration<{ actor: Actor }>, any>,
+) {
     static DEFAULT_OPTIONS = {
         id: `${CONSTANTS.MODULE_ID}-actor-list`,
         svelte: {
@@ -28,18 +36,11 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
             closeOnSubmit: false,
             handler: BRTActorListV2.#updateObject,
         },
-        dragDrop: [{ dropSelector: "[data-action='drop']" }],
         position: {
             width: 550,
             height: "auto",
         },
     } satisfies DeepPartial<Configuration>;
-
-    constructor(actor: Actor, options = {}) {
-        super(options);
-        this.actor = actor;
-        this.clone = actor.clone({}, { keepId: true });
-    }
 
     /** @override */
     get title() {
@@ -49,6 +50,10 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
     /** @override */
     get id() {
         return `${CONSTANTS.MODULE_ID}-${this.actor.uuid.replaceAll(".", "-")}`;
+    }
+
+    get actor() {
+        return this.options.actor as Actor;
     }
 
     /**
@@ -66,15 +71,17 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
     async _prepareContext(options: any): Promise<Record<string, any>> {
         const currencies = this._gatherCurrencies();
 
-        const rollTableList = this._gatherTables()
-            .reduce((acc: any[], data: any) => {
-                const rollTable = RetrieveHelpers.getRollTableSync(data.uuid);
-                if (rollTable) {
-                    acc.push({ ...data, name: rollTable.name, img: rollTable.img });
-                }
-                return acc;
-            }, [])
-            .sort((a: any, b: any) => a.name.localeCompare(b.name));
+        const sorter = new Intl.Collator();
+        const rollTableList = Iter.from(this._gatherTables())
+            .map((data) => [data, getRollTableSync(data.uuid)!] as const)
+            .filter(([, rolltable]) => rolltable)
+            .map(([data, { name, img }]) => ({
+                ...data,
+                name,
+                img,
+            }))
+            .toArray()
+            .sort((a, b) => sorter.compare(a.name, b.name));
 
         return {
             rollTableList: rollTableList,
@@ -152,7 +159,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
 
         const rollTableArray = await Promise.all(
             rollTablesArrayBase.map(async ({ quantity, brtType, uuid }: any) => {
-                const rollTable = await RetrieveHelpers.getRollTableAsync(uuid);
+                const rollTable = await getRollTable(uuid);
                 return {
                     quantity: quantity,
                     brtType: brtType,
@@ -261,23 +268,23 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
             });
         }
 
-        this.clone.setFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST, list);
+        this.actor.setFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST, list);
     }
 
     /**
      * Read all roll tables on the sheet.
      */
     _gatherTables() {
-        return this.clone.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST) ?? [];
+        return this.actor.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST) ?? [];
     }
 
     /**
      * Read all currencies on the sheet.
      */
     _gatherCurrencies() {
-        const curr = this.clone.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES) ?? "";
+        const curr = this.actor.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES) ?? "";
 
-        return curr ? String(curr) : null;
+        return curr?.trim() || null;
     }
 
     /**
@@ -321,13 +328,13 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
     }
 
     async _dropRollTable(data: any) {
-        const rollTable = await RetrieveHelpers.getRollTableAsync(data.uuid);
+        const rollTable = await getRollTable(data.uuid);
         return [rollTable];
     }
 
     async _dropPack(data: any) {
-        const pack = RetrieveHelpers.getCompendiumCollectionSync(data.collection)!;
-        if (pack.metadata.type !== "RollTable") {
+        const pack = getCompendiumCollectionSync(data.collection);
+        if (pack?.metadata.type !== "RollTable") {
             Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
             return false;
         }
@@ -354,9 +361,9 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
     /*  Form Handling                              */
     /* -------------------------------------------- */
 
-    static async #updateObject(this: BRTActorListV2, event: Event, formData: FormDataExtended) {
+    static async #updateObject(this: BRTActorListV2, event: Event, form: HTMLFormElement, formData: FormDataExtended) {
         const update = this.clone.flags[CONSTANTS.MODULE_ID];
-        return this.actor.update({ [`flags.${CONSTANTS.MODULE_ID}`]: update });
+        await this.actor.update({ [`flags.${CONSTANTS.MODULE_ID}`]: update });
     }
 
     /* -------------------------------------------- */
@@ -371,7 +378,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
             class: CONSTANTS.MODULE_ID,
             icon: "fa-solid fa-table-rows",
             onclick: async () => {
-                new BRTActorListV2(app.document).render(true);
+                new BRTActorListV2({ actor: app.document }).render(true);
             },
             label: localize(`${CONSTANTS.MODULE_ID}.label.HeaderActorList`),
         } as Partial<Record<string, unknown>>;
@@ -390,58 +397,41 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
     static async addRollTablesToActorList(actor: Actor, data: any, options = {}) {
         // Implementation from original class
         let dataTmp = null;
-        if (!dataTmp) {
-            dataTmp = await RetrieveHelpers.getRollTableAsync(data, true);
-        }
-        if (!dataTmp) {
-            dataTmp = await RetrieveHelpers.getFolderAsync(data, true);
-        }
-        if (!dataTmp) {
-            dataTmp = await RetrieveHelpers.getCompendiumCollectionAsync(data, true);
-        }
+        dataTmp ??= await getRollTable(data);
+        dataTmp ??= await getFolder(data);
+        dataTmp ??= await getCompendiumCollection(data);
 
-        const isFolder = dataTmp instanceof Folder;
-        const isTable = dataTmp instanceof RollTable;
-        const isPack = dataTmp instanceof CompendiumCollection;
+        let rollTables: RollTable[];
 
-        let rollTables = null;
-
-        if (!isFolder && !isTable && !isPack) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
-            return false;
-        }
-
-        if (isFolder) {
-            const folder = await RetrieveHelpers.getFolderAsync(dataTmp);
-            if ((folder as any).type !== "RollTable") {
+        if (dataTmp instanceof Folder) {
+            const folder = await getFolder(dataTmp);
+            if (folder?.type !== "RollTable") {
                 Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
                 return false;
             }
-            rollTables = (folder as any).contents;
-        }
-
-        if (isTable) {
-            const rollTable = await RetrieveHelpers.getRollTableAsync(dataTmp);
-            rollTables = [rollTable];
-        }
-
-        if (isPack) {
-            const pack = await RetrieveHelpers.getCompendiumCollectionAsync(dataTmp);
-            if (pack.metadata.type !== "RollTable") {
+            rollTables = folder.contents as RollTable[];
+        } else if (dataTmp instanceof RollTable) {
+            const rollTable = await getRollTable(dataTmp)!;
+            rollTables = [rollTable] as RollTable[];
+        } else if (dataTmp instanceof foundry.documents.collections.CompendiumCollection) {
+            const pack = (await getCompendiumCollection(
+                dataTmp,
+            )) as foundry.documents.collections.CompendiumCollection<"RollTable">;
+            if (pack?.metadata.type !== "RollTable") {
                 Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
                 return false;
             }
 
             const index = await pack.getIndex();
-            rollTables = index.reduce((acc: any[], rollTable: any) => {
-                return acc.concat([
-                    {
-                        ...rollTable,
-                        quantity: BRTUtils.retrieveBRTRollAmount(rollTable) || "1",
-                        brtType: BRTUtils.retrieveBRTType(rollTable),
-                    },
-                ]);
-            }, []);
+
+            rollTables = index.map((rollTable: any) => ({
+                ...rollTable,
+                quantity: BRTUtils.retrieveBRTRollAmount(rollTable) || "1",
+                brtType: BRTUtils.retrieveBRTType(rollTable),
+            }));
+        } else {
+            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            return false;
         }
 
         if (!rollTables?.length) {
@@ -454,11 +444,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
             const quantity = BRTUtils.retrieveBRTRollAmount(rollTable) || "1";
             const brtType = BRTUtils.retrieveBRTType(rollTable);
 
-            const list =
-                foundry.utils.getProperty(
-                    actor,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST}`,
-                ) ?? [];
+            const list = actor.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST) ?? [];
 
             const existing = list.find((e: any) => e.uuid === uuid);
             if (existing) {
@@ -472,9 +458,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
                 });
             }
 
-            await actor.update({
-                [`flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST}`]: list,
-            });
+            await actor.setFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST, list);
         }
 
         Logger.info(
@@ -491,27 +475,19 @@ export class BRTActorListV2 extends SvelteApplicationMixin(foundry.applications.
      * Method to retrieve actor list
      */
     static async retrieveActorList(actor: Actor, brtTypes: string[]) {
-        const list =
-            foundry.utils.getProperty(
-                actor,
-                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST}`,
-            ) ?? [];
-        const curr =
-            foundry.utils.getProperty(actor, `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES}`) ??
-            "";
+        const list = actor.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST) ?? [];
+        const curr = actor.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES) ?? "";
 
-        let listTmp = [];
-        if (brtTypes?.length > 0) {
-            listTmp = list.filter((rl: any) => {
-                const brtType = rl.brtType;
-                return brtType && brtTypes.includes(brtType);
-            });
-        } else {
-            listTmp = list;
-        }
+        const listTmp =
+            brtTypes?.length > 0
+                ? list.filter((rl: any) => {
+                      const brtType = rl.brtType;
+                      return brtType && brtTypes.includes(brtType);
+                  })
+                : list;
 
         const rollTableArray = await Promise.all(
-            listTmp.map(async ({ quantity, brtType, uuid }: any) => {
+            listTmp.map(async ({ quantity, brtType, uuid }) => {
                 const rollTable = await RetrieveHelpers.getRollTableAsync(uuid);
                 return {
                     rollTable: rollTable,

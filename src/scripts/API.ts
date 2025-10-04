@@ -743,11 +743,11 @@ const API = {
     async invokeGenericChatCardCreateArr(
         ...inAttributes: [
             tableReferenceUuid: string,
-            results,
-            rollMode,
-            roll,
-            stackResultsWithBRTLogic,
-            rollAsTableType,
+            results: unknown,
+            rollMode: unknown,
+            roll: unknown,
+            stackResultsWithBRTLogic: unknown,
+            rollAsTableType: unknown,
         ]
     ) {
         if (!Array.isArray(inAttributes)) {

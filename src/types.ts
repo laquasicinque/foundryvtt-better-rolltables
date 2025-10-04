@@ -51,6 +51,8 @@ export type SharedKeys<T> = [T] extends [unknown] ? keyof T : never;
 export type Consumer<T> = (event: T) => void;
 export type Producer<T> = () => T;
 
+export type Values<T> = T extends ArrayLike<unknown> ? T[number] : T[keyof T];
+
 export type UnionSameKeys<T> = keyof T;
 export type OnlySelectedPartial<T, K extends keyof T> = T extends unknown
     ? Prettify<Partial<Pick<T, K>> & Required<Omit<T, K>>>

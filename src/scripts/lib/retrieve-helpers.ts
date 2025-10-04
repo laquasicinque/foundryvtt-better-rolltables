@@ -1,6 +1,170 @@
+import type { GetDataReturnType } from "fvtt-types/utils";
+import type { AnyConstructor, Prettify } from "../../types.ts";
 import Logger from "./Logger.ts";
 
-export class RetrieveHelpers {
+type GetterTypes =
+    | Extract<foundry.abstract.Document.Type, "User" | "Actor" | "Macro" | "Scene" | "Item" | "RollTable" | "Folder">
+    | "Journal";
+
+async function getFromString<Name extends GetterTypes, T>(
+    idOrUuidOrName: string,
+    source: DocumentSource<Name, T>,
+    ignoreName = false,
+): Promise<T | undefined> {
+    let result = ((await fromUuid(idOrUuidOrName)) || source.get(idOrUuidOrName)) as T;
+    if (!ignoreName) result ??= source.getName(idOrUuidOrName) as T;
+    return result;
+}
+
+function getFromStringSync<Name extends GetterTypes, T>(
+    idOrUuidOrName: string,
+    source: DocumentSource<Name, T>,
+    ignoreName = false,
+): T | undefined {
+    let result = (fromUuidSync(idOrUuidOrName) || source.get(idOrUuidOrName)) as T;
+    if (!ignoreName) result ??= source.getName(idOrUuidOrName) as T;
+    return result;
+}
+
+type DocumentSource<Name extends GetterTypes, T> = Name extends "Journal"
+    ? {
+          get(
+              id: string,
+          ): T | undefined | foundry.documents.abstract.DocumentCollection.GetReturnType<"JournalEntry", any>;
+          getName(
+              name: string,
+          ): T | undefined | foundry.documents.abstract.DocumentCollection.GetReturnType<"JournalEntry", any>;
+      }
+    : Name extends foundry.abstract.Document.Type
+      ? {
+            get(id: string): T | undefined | foundry.documents.abstract.DocumentCollection.GetReturnType<Name, any>;
+            getName(
+                name: string,
+            ): T | undefined | foundry.documents.abstract.DocumentCollection.GetReturnType<Name, any>;
+        }
+      : never;
+
+type GettersFor<Name extends GetterTypes, Class extends AnyConstructor> = Prettify<
+    {
+        [K in Name as `get${K}Async`]: (
+            target: string | Class | { uuid: string; document: Class } | undefined,
+            options: { ignoreError?: boolean; ignoreName?: boolean },
+        ) => Promise<Class | undefined>;
+    } & {
+        [K in Name as `get${K}Sync`]: (
+            target: string | Class | { uuid: string; document: Class } | undefined,
+            options: { ignoreError?: boolean; ignoreName?: boolean },
+        ) => Class | undefined;
+    }
+>;
+
+function createGettersFor<const Name extends GetterTypes, Class extends AnyConstructor>(
+    name: Name,
+    ctor: Class,
+    source: DocumentSource<Name, Class>,
+): GettersFor<Name, Class> {
+    return {
+        [`get${name}Async`]: async (
+            target: string | Class | { uuid: string; document: Class } | undefined,
+            { ignoreError = false, ignoreName = true }: { ignoreError?: boolean; ignoreName?: boolean } = {},
+        ) => {
+            let targetTmp = target;
+
+            if (!target) {
+                throw Logger.error(`${name} is undefined`, true, target);
+            }
+
+            if (target instanceof ctor) {
+                return target;
+            }
+
+            if (typeof targetTmp !== "string") {
+                if ((targetTmp as { document: Class }).document) {
+                    targetTmp = (targetTmp as { document: Class }).document;
+                }
+                if ((targetTmp as { uuid: string }).uuid) {
+                    targetTmp = (targetTmp as { uuid: string }).uuid;
+                }
+            }
+
+            if (targetTmp instanceof ctor) {
+                return targetTmp;
+            }
+
+            let idOrUuidOrName = targetTmp as string;
+
+            targetTmp = await getFromString<Name, Class>(idOrUuidOrName, source, ignoreName);
+
+            if (!targetTmp) {
+                if (ignoreError) {
+                    Logger.warn(`${name} not found`, false, targetTmp);
+                    return;
+                } else {
+                    throw Logger.error(`${name} not found`, true, targetTmp);
+                }
+            }
+            // Type checking
+            if (!(targetTmp instanceof ctor)) {
+                if (ignoreError) {
+                    Logger.warn(`Invalid ${name}`, false, targetTmp);
+                    return;
+                } else {
+                    throw Logger.error(`Invalid ${name}}`, true, targetTmp);
+                }
+            }
+            return targetTmp;
+        },
+        [`get${name}Sync`]: (
+            target: string | Class | { uuid: string; document: Class } | undefined,
+            { ignoreError = false, ignoreName = true }: { ignoreError?: boolean; ignoreName?: boolean } = {},
+        ) => {
+            let targetTmp = target;
+            if (!target) {
+                throw Logger.error(`${name} is undefined`, true, target);
+            }
+
+            if (target instanceof ctor) return target;
+
+            if (typeof targetTmp !== "string") {
+                if ((targetTmp as { document: Class }).document) {
+                    targetTmp = (targetTmp as { document: Class }).document;
+                }
+                if ((targetTmp as { uuid: string }).uuid) {
+                    targetTmp = (targetTmp as { uuid: string }).uuid;
+                }
+            }
+
+            if (targetTmp instanceof ctor) {
+                return targetTmp;
+            }
+
+            let idOrUuidOrName = targetTmp as string;
+
+            targetTmp = getFromStringSync<Name, Class>(idOrUuidOrName, source, ignoreName);
+
+            if (!targetTmp) {
+                if (ignoreError) {
+                    Logger.warn(`${name} not found`, false, targetTmp);
+                    return;
+                } else {
+                    throw Logger.error(`${name} not found`, true, targetTmp);
+                }
+            }
+            // Type checking
+            if (!(targetTmp instanceof ctor)) {
+                if (ignoreError) {
+                    Logger.warn(`Invalid ${name}`, false, targetTmp);
+                    return;
+                } else {
+                    throw Logger.error(`Invalid ${name}`, true, targetTmp);
+                }
+            }
+            return targetTmp;
+        },
+    } as GettersFor<Name, Class>;
+}
+
+export const RetrieveHelpers = {
     /**
      *
      * @param {options}
@@ -10,9 +174,15 @@ export class RetrieveHelpers {
      * @param {string} [options.documentPack]
      * @param {boolean} [options.ignoreError=false]
      */
-    static retrieveUuid({ documentName, documentId, documentCollectionType, documentPack, ignoreError = false }) {
+    retrieveUuid({
+        documentName,
+        documentId,
+        documentCollectionType,
+        documentPack,
+        ignoreError = false,
+    }> { documentName: string?, documentId?: string, documentCollectionType?: string, documentPack?: string, ignoreError?: boolean}): string | null {
         let uuid = null;
-        if (documentCollectionType || pack === "world") {
+        if (documentCollectionType || documentPack === "world") {
             const collection = game.collections.get(documentCollectionType);
             if (!collection) {
                 // DO NOTHING
@@ -66,33 +236,33 @@ export class RetrieveHelpers {
             }
         }
         return uuid;
-    }
+    },
 
-    static getDocument(target) {
+    getDocument<T extends unknown>(target: string | T | { document: T }): T | undefined {
         if (RetrieveHelpers.stringIsUuid(target)) {
             target = fromUuidSync(target);
         }
         return target?.document ?? target;
-    }
+    },
 
-    static stringIsUuid(inId) {
+    stringIsUuid(inId: unknown): inId is string {
         const valid = typeof inId === "string" && (inId.match(/\./g) || []).length && !inId.endsWith(".");
         if (valid) {
             return !!fromUuidSync(inId);
         } else {
             return false;
         }
-    }
+    },
 
-    static getUuid(target) {
+    getUuid(target: string) {
         if (RetrieveHelpers.stringIsUuid(target)) {
             return target;
         }
-        const document = getDocument(target);
+        const document = this.getDocument(target);
         return document?.uuid ?? false;
-    }
+    },
 
-    static getCompendiumCollectionSync(target, ignoreError = false, ignoreName = true) {
+    getCompendiumCollectionSync(target, ignoreError = false, ignoreName = true) {
         let targetTmp = target;
         if (!targetTmp) {
             throw Logger.error(`CompendiumCollection is undefined`, true, targetTmp);
@@ -139,36 +309,48 @@ export class RetrieveHelpers {
             }
         }
         return targetTmp;
-    }
+    },
 
-    static async getCompendiumCollectionAsync(target, ignoreError = false, ignoreName = true) {
+    getCompendiumCollectionAsync: async <
+        T extends
+            foundry.documents.collections.CompendiumCollection.DocumentName = foundry.documents.collections.CompendiumCollection.DocumentName,
+    >(
+        target:
+            | string
+            | foundry.documents.collections.CompendiumCollection<T>
+            | { uuid: string; document: foundry.documents.collections.CompendiumCollection<T> }
+            | undefined,
+        ignoreError = false,
+        ignoreName = true,
+    ): Promise<foundry.documents.collections.CompendiumCollection<T> | undefined> => {
         let targetTmp = target;
         if (!targetTmp) {
             throw Logger.error(`CompendiumCollection is undefined`, true, targetTmp);
         }
-        if (targetTmp instanceof CompendiumCollection) {
+        if (targetTmp instanceof foundry.documents.collections.CompendiumCollection) {
             return targetTmp;
         }
         // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof CompendiumCollection) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.packs.get(targetTmp)) {
-                targetTmp = game.packs.get(targetTmp);
-            } else if (!ignoreName && game.packs.getName(targetTmp)) {
-                targetTmp = game.packs.getName(targetTmp);
+        if (typeof targetTmp !== "string") {
+            if (targetTmp.document) {
+                targetTmp = targetTmp.document;
+            }
+            if ((targetTmp as { uuid: string }).uuid) {
+                targetTmp = (targetTmp as { uuid: string }).uuid;
             }
         }
+
+        if (targetTmp instanceof foundry.documents.collections.CompendiumCollection) {
+            return targetTmp;
+        }
+
+        let idOrUuidOrName = targetTmp as string;
+
+        targetTmp = ((await fromUuid(idOrUuidOrName)) ||
+            game.packs.get(idOrUuidOrName)) as foundry.documents.collections.CompendiumCollection<T>;
+        if (!ignoreName)
+            targetTmp ??= game.packs.getName(idOrUuidOrName) as foundry.documents.collections.CompendiumCollection<T>;
+
         if (!targetTmp) {
             if (ignoreError) {
                 Logger.warn(`CompendiumCollection is not found`, false, targetTmp);
@@ -178,7 +360,7 @@ export class RetrieveHelpers {
             }
         }
         // Type checking
-        if (!(targetTmp instanceof CompendiumCollection)) {
+        if (!(targetTmp instanceof foundry.documents.collections.CompendiumCollection)) {
             if (ignoreError) {
                 Logger.warn(`Invalid CompendiumCollection`, false, targetTmp);
                 return;
@@ -187,537 +369,18 @@ export class RetrieveHelpers {
             }
         }
         return targetTmp;
-    }
+    },
 
-    static getUserSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`User is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof User) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
+    ...createGettersFor("User", User, game.users),
+    ...createGettersFor("Actor", Actor, game.actors),
+    ...createGettersFor("Journal", foundry.documents.collections.Journal, game.journal),
+    ...createGettersFor("Macro", Macro, game.macros),
+    ...createGettersFor("Scene", Scene, game.scenes),
+    ...createGettersFor("Item", Item, game.items),
+    ...createGettersFor("RollTable", RollTable, game.tables),
+    ...createGettersFor("Folder", Folder, game.folders),
 
-        if (targetTmp instanceof User) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.users.get(targetTmp)) {
-                targetTmp = game.users.get(targetTmp);
-            } else if (!ignoreName && game.users.getName(targetTmp)) {
-                targetTmp = game.users.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`User is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`User is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof User)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid User`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid User`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static getActorSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Actor is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Actor) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Actor) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.actors.get(targetTmp)) {
-                targetTmp = game.actors.get(targetTmp);
-            } else if (!ignoreName && game.actors.getName(targetTmp)) {
-                targetTmp = game.actors.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Actor is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Actor is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof Actor)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid Actor`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid Actor`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static async getActorAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Actor is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Actor) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Actor) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.actors.get(targetTmp)) {
-                targetTmp = game.actors.get(targetTmp);
-            } else if (!ignoreName && game.actors.getName(targetTmp)) {
-                targetTmp = game.actors.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Actor is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Actor is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof Actor)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid Actor`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid Actor`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static getJournalSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Journal is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Journal) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Journal) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.journal.get(targetTmp)) {
-                targetTmp = game.journal.get(targetTmp);
-            } else if (!ignoreName && game.journal.getName(targetTmp)) {
-                targetTmp = game.journal.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Journal is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Journal is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof Journal)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid Journal`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid Journal`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static async getJournalAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Journal is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Journal) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Journal) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.journal.get(targetTmp)) {
-                targetTmp = game.journal.get(targetTmp);
-            } else if (!ignoreName && game.journal.getName(targetTmp)) {
-                targetTmp = game.journal.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Journal is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Journal is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof Journal)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid Journal`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid Journal`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static getMacroSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Macro is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Macro) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Macro) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.macros.get(targetTmp)) {
-                targetTmp = game.macros.get(targetTmp);
-            } else if (!ignoreName && game.macros.getName(targetTmp)) {
-                targetTmp = game.macros.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Macro is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Macro is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof Macro)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid Macro`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid Macro`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static async getMacroAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Macro is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Macro) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Macro) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.macros.get(targetTmp)) {
-                targetTmp = game.macros.get(targetTmp);
-            } else if (!ignoreName && game.macros.getName(targetTmp)) {
-                targetTmp = game.macros.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Macro is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Macro is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof Macro)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid Macro`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid Macro`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static getSceneSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Scene is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Scene) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Scene) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.scenes.get(targetTmp)) {
-                targetTmp = game.scenes.get(targetTmp);
-            } else if (!ignoreName && game.scenes.getName(targetTmp)) {
-                targetTmp = game.scenes.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Scene is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Scene is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof Scene)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid Scene`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid Scene`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static async getSceneAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Scene is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Scene) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Scene) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.scenes.get(targetTmp)) {
-                targetTmp = game.scenes.get(targetTmp);
-            } else if (!ignoreName && game.scenes.getName(targetTmp)) {
-                targetTmp = game.scenes.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Scene is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Scene is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof Scene)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid Scene`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid Scene`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static getItemSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Item is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Item) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Item) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.items.get(targetTmp)) {
-                targetTmp = game.items.get(targetTmp);
-            } else if (!ignoreName && game.items.getName(targetTmp)) {
-                targetTmp = game.items.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Item is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Item is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof Item)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid Item`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid Item`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static async getItemAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Item is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Item) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Item) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.items.get(targetTmp)) {
-                targetTmp = game.items.get(targetTmp);
-            } else if (!ignoreName && game.items.getName(targetTmp)) {
-                targetTmp = game.items.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Item is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Item is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof Item)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid Item`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid Item`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static getPlaylistSoundPathSync(target, ignoreError = false, ignoreName = true) {
+    getPlaylistSoundPathSync(target, ignoreError = false, ignoreName = true) {
         let targetTmp = target;
         if (!targetTmp) {
             throw Logger.error(`PlaylistSound is undefined`, true, targetTmp);
@@ -766,9 +429,9 @@ export class RetrieveHelpers {
         //   }
         // }
         return targetTmp.path;
-    }
+    },
 
-    static async getPlaylistSoundPathAsync(target, ignoreError = false, ignoreName = true) {
+    async getPlaylistSoundPathAsync(target, ignoreError = false, ignoreName = true) {
         let targetTmp = target;
         if (!targetTmp) {
             throw Logger.error(`PlaylistSound is undefined`, true, targetTmp);
@@ -817,9 +480,9 @@ export class RetrieveHelpers {
             }
         }
         return targetTmp.path;
-    }
+    },
 
-    static getTokenSync(target, ignoreError = false, ignoreName = true) {
+    getTokenSync(target, ignoreError = false, ignoreName = true) {
         let targetTmp = target;
         if (!targetTmp) {
             throw Logger.error(`Token is undefined`, true, targetTmp);
@@ -891,199 +554,5 @@ export class RetrieveHelpers {
         //   }
         // }
         return targetTmp;
-    }
-
-    static getRollTableSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`RollTable is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof RollTable) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof RollTable) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.tables.get(targetTmp)) {
-                targetTmp = game.tables.get(targetTmp);
-            } else if (!ignoreName && game.tables.getName(targetTmp)) {
-                targetTmp = game.tables.getName(targetTmp);
-            }
-        }
-
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`RollTable is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`RollTable is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof RollTable)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid RollTable`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid RollTable`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-
-    static async getRollTableAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`RollTable is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof RollTable) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof RollTable) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.tables.get(targetTmp)) {
-                targetTmp = game.tables.get(targetTmp);
-            } else if (!ignoreName && game.tables.getName(targetTmp)) {
-                targetTmp = game.tables.getName(targetTmp);
-            }
-        }
-
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`RollTable is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`RollTable is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof RollTable)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid RollTable`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid RollTable`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static async getFolderAsync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Folder is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Folder) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Folder) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = await fromUuid(targetTmp);
-        } else {
-            if (game.folders.get(targetTmp)) {
-                targetTmp = game.folders.get(targetTmp);
-            } else if (!ignoreName && game.folders.getName(targetTmp)) {
-                targetTmp = game.folders.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Folder is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Folder is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        if (!(targetTmp instanceof Folder)) {
-            if (ignoreError) {
-                Logger.warn(`Invalid Folder`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Invalid Folder`, true, targetTmp);
-            }
-        }
-        return targetTmp;
-    }
-
-    static getFolderSync(target, ignoreError = false, ignoreName = true) {
-        let targetTmp = target;
-        if (!targetTmp) {
-            throw Logger.error(`Folder is undefined`, true, targetTmp);
-        }
-        if (targetTmp instanceof Folder) {
-            return targetTmp;
-        }
-        // This is just a patch for compatibility with others modules
-        if (targetTmp.document) {
-            targetTmp = targetTmp.document;
-        }
-        if (targetTmp.uuid) {
-            targetTmp = targetTmp.uuid;
-        }
-
-        if (targetTmp instanceof Folder) {
-            return targetTmp;
-        }
-        if (RetrieveHelpers.stringIsUuid(targetTmp)) {
-            targetTmp = fromUuidSync(targetTmp);
-        } else {
-            if (game.folders.get(targetTmp)) {
-                targetTmp = game.folders.get(targetTmp);
-            } else if (!ignoreName && game.folders.getName(targetTmp)) {
-                targetTmp = game.folders.getName(targetTmp);
-            }
-        }
-        if (!targetTmp) {
-            if (ignoreError) {
-                Logger.warn(`Folder is not found`, false, targetTmp);
-                return;
-            } else {
-                throw Logger.error(`Folder is not found`, true, targetTmp);
-            }
-        }
-        // Type checking
-        // if (!(targetTmp instanceof Folder)) {
-        //   if (ignoreError) {
-        //     Logger.warn(`Invalid Folder`, false, targetTmp);
-        //     return;
-        //   } else {
-        //     throw Logger.error(`Invalid Folder`, true, targetTmp);
-        //   }
-        // }
-        return targetTmp;
-    }
-}
+    },
+} as const;

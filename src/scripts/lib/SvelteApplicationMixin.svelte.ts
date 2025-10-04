@@ -1,12 +1,6 @@
 import type { DeepPartial, Mixin } from "fvtt-types/utils";
 import { mount, unmount } from "svelte";
 import type { ExtendedButton } from "../components/FormButtons.svelte";
-import {
-    ensureSheetStoredValues,
-    setSvelteElement,
-    setSvelteInstance,
-    triggerUpdates,
-} from "../libs/reactiveSheet.svelte";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -35,31 +29,6 @@ function SvelteApplicationMixin<
             : never,
     > extends BaseApplication {
         declare props: Record<string, any>;
-        #version = $state(Number.MIN_SAFE_INTEGER);
-        #fns = {
-            subs:
-                <T>(fn: () => T) =>
-                () => {
-                    // gotta reference the version so this gets called within
-                    this.#version;
-                    return fn();
-                },
-            pubs: <T extends AnyFunction>(fn: T) => {
-                return (...args: Parameters<T>) => {
-                    const result = fn(...args);
-                    if (!(result instanceof Promise)) {
-                        this.#version++;
-                        return result;
-                    }
-                    // for promises, we wrap in an async IIFE to keep our stack trace so we can await
-                    return (async () => {
-                        const awaitedResult = await result;
-                        this.#version++;
-                        return awaitedResult;
-                    })();
-                };
-            },
-        };
 
         #componentInstance: Record<string, any> | null = null;
 
@@ -93,16 +62,13 @@ function SvelteApplicationMixin<
             return "";
         }
 
-        override _replaceHTML() {
-            this.#version++;
-            triggerUpdates(this);
-        }
+        override _replaceHTML() {}
 
         override async _renderFrame(options: SvelteApplicationMixin.RenderOptions) {
             const context = await this._prepareContext(options);
             const frame = await super._renderFrame(options);
-            const target = this.hasFrame ? frame.querySelector(".window-content") : frame;
 
+            const target = this.hasFrame ? frame.querySelector(".window-content") : frame;
             if (!target) return frame;
 
             const { component } = this.options.svelte ?? {};
@@ -111,27 +77,21 @@ function SvelteApplicationMixin<
             // @ts-expect-error
             target.innerContent = "";
 
-            ensureSheetStoredValues(this);
             const obj = {
                 ...(this.options.buttons ? { buttons: this.options.buttons } : {}),
                 sheet: this,
                 actor: "actor" in this ? this.actor : undefined,
             };
 
-            setSvelteInstance(
-                this,
-                (this.#componentInstance = mount(component, {
-                    target,
-                    props: { ...this.props, ...context, ...obj },
-                    context: new Map<string, unknown>([
-                        ["pubsub", this.#fns],
-                        ["options", this.options],
-                        ["application", this],
-                        ["onSubmit", this.#onSubmitForm.bind(this)],
-                    ]),
-                })),
-            );
-            setSvelteElement(this, target);
+            this.#componentInstance = mount(component, {
+                target,
+                props: { ...this.props, ...context, ...obj },
+                context: new Map<string, unknown>([
+                    ["options", this.options],
+                    ["application", this],
+                    ["onSubmit", this.#onSubmitForm.bind(this)],
+                ]),
+            });
 
             return frame;
         }
