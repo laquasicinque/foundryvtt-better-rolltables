@@ -118,8 +118,8 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
         }
 
         Logger.info(
-            Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
-                amount: rollTables.length,
+            localize(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
+                amount: rollTables.length.toString(),
                 name: this.clone.name,
             }),
             true,
@@ -153,7 +153,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
         const target = game.user.targets.first()?.actor;
 
         if (!target) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningNoTarget`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningNoTarget`), true);
             return;
         }
 
@@ -296,7 +296,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
         const isPack = data.type === "Compendium";
 
         if (!isFolder && !isTable && !isPack) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
@@ -316,12 +316,12 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
     async _dropFolder(data: any) {
         const folder = await fromUuid(data.uuid);
         if ((folder as any).type !== "RollTable") {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
         const rollTables = (folder as any).contents;
         if (!rollTables.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
         return rollTables;
@@ -351,7 +351,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
         }, []);
 
         if (!rollTables.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
         return rollTables;
@@ -406,7 +406,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
         if (dataTmp instanceof Folder) {
             const folder = await getFolder(dataTmp);
             if (folder?.type !== "RollTable") {
-                Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+                Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
                 return false;
             }
             rollTables = folder.contents as RollTable[];
@@ -418,7 +418,7 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
                 dataTmp,
             )) as foundry.documents.collections.CompendiumCollection<"RollTable">;
             if (pack?.metadata.type !== "RollTable") {
-                Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+                Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
                 return false;
             }
 
@@ -430,12 +430,12 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
                 brtType: BRTUtils.retrieveBRTType(rollTable),
             }));
         } else {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
         if (!rollTables?.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
 
@@ -462,8 +462,8 @@ export class BRTActorListV2 extends SvelteApplicationMixin(
         }
 
         Logger.info(
-            Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
-                amount: rollTables.length,
+            localize(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
+                amount: rollTables.length.toString(),
                 name: actor.name,
             }),
             true,

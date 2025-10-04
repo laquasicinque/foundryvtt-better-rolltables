@@ -7,6 +7,7 @@
     import Logger from "../../lib/Logger.js";
     import { RetrieveHelpers } from "../../lib/retrieve-helpers.js";
     import { BRTUtils } from "../../core/utils.js";
+    import { getCompendiumCollection, getRollTable } from "../../lib/getters.js";
 
     type Props = {
         rollTableList: BRT.RollTableListExtended[];
@@ -73,8 +74,8 @@
         }
 
                 Logger.info(
-            Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
-                amount: rollTables.length,
+            localize(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
+                amount: rollTables.length.toString(),
                 name: actor.name,
             }),
             true,
@@ -108,7 +109,7 @@
             case "Compendium":
                 return dropPack(data);
             default:
-                Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+                Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
                 return false;
         }
     };
@@ -116,13 +117,13 @@
     const dropFolder = async (data: { uuid: string; type: string }): Promise<RollTable[] | false> => {
         const folder = await fromUuid<Folder<"RollTable">>(data.uuid);
         if (folder?.type !== "RollTable") {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
         const rollTables = folder.contents;
         if (!rollTables.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
 
@@ -130,12 +131,12 @@
     };
 
     const dropRollTable = async (data: { uuid: string; type: string }): Promise<RollTable[]> => {
-        const rollTable = await RetrieveHelpers.getRollTableAsync(data.uuid);
+        const rollTable = (await getRollTable(data.uuid))!;
         return [rollTable];
     };
 
     const dropPack = async (data: { collection: string; type: string }): Promise<RollTable[] | false> => {
-        const pack = await RetrieveHelpers.getCompendiumCollectionAsync<"RollTable">(data.collection);
+        const pack = await getCompendiumCollection(data.collection);
 
         if (pack?.metadata.type !== "RollTable") {
             Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
@@ -153,7 +154,7 @@
         });
 
         if (!rollTables.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
         return rollTables as unknown as RollTable[];

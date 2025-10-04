@@ -197,8 +197,8 @@ export default class BRTActorList extends FormApplication {
             );
         }
         Logger.info(
-            Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
-                amount: rollTables.length,
+            localize(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
+                amount: rollTables.length.toString(),
                 name: this.clone.name,
             }),
             true,
@@ -292,7 +292,7 @@ export default class BRTActorList extends FormApplication {
         const currencies = this._gatherCurrencies();
         const target = game.user.targets.first()?.actor;
         if (!target) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningNoTarget`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningNoTarget`), true);
             return;
         }
 
@@ -321,7 +321,7 @@ export default class BRTActorList extends FormApplication {
     }));
     for (const [quantity, uuid, rollTable] of rollTableArray) {
       if (!rollTable) {
-        Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningRollTableNotFound`,{uuid:uuid}),true);
+        Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningRollTableNotFound`,{uuid:uuid}),true);
         continue;
       }
       const {total} = await new Roll(quantity, data).evaluate();
@@ -359,7 +359,7 @@ export default class BRTActorList extends FormApplication {
     await target.update(update);
     await target.updateEmbeddedDocuments("Item", rollTablesUpdates);
     await target.createEmbeddedDocuments("Item", rollTables);
-    Logger.info(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningCreatedRollTables`, {amount: created, name: target.name}), true);
+    Logger.info(localize(`${CONSTANTS.MODULE_ID}.label.WarningCreatedRollTables`, {amount: created.toString(), name: target.name}), true);
     */
 
         for (const rollTableElement of rollTableArray) {
@@ -509,7 +509,7 @@ export default class BRTActorList extends FormApplication {
         });
         // if (!isFolder && !isItem && !isTable && !isPack) {
         if (!isFolder && !isTable && !isPack) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
@@ -542,13 +542,13 @@ export default class BRTActorList extends FormApplication {
         /* TODO
     // Owned roll tables are not allowed.
     if (rollTable.parent instanceof Actor) {
-      Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningActorRollTAble`,{}), true);
+      Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningActorRollTAble`), true);
       return false;
     }
 
     // Must be a valid roll table type.
     if (!this.validRollTableTypes.has(BRTUtils.retrieveBRTType(rollTable))) {
-      Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningActorRollTable`,{brtType: BRTUtils.retrieveBRTType(rollTable)}), true);
+      Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningActorRollTable`,{brtType: BRTUtils.retrieveBRTType(rollTable)}), true);
       return false;
     }
     */
@@ -565,7 +565,7 @@ export default class BRTActorList extends FormApplication {
         const folder = await fromUuid(data.uuid);
         // Must be a folder of roll tables.
         if (folder.type !== "RollTable") {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
@@ -578,7 +578,7 @@ export default class BRTActorList extends FormApplication {
         const rollTables = folder.contents;
 
         if (!rollTables.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
 
@@ -604,7 +604,7 @@ export default class BRTActorList extends FormApplication {
         console.log(data);
         const pack = RetrieveHelpers.getCompendiumCollectionSync(data.collection); // game.packs.get(data.id);
         if (pack.metadata.type !== "RollTable") {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
@@ -628,7 +628,7 @@ export default class BRTActorList extends FormApplication {
             ]);
         }, []);
         if (!rollTables.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
         return rollTables;
@@ -664,7 +664,7 @@ export default class BRTActorList extends FormApplication {
 
         // if (!isFolder && !isItem && !isTable && !isPack) {
         if (!isFolder && !isTable && !isPack) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
             return false;
         }
 
@@ -673,7 +673,7 @@ export default class BRTActorList extends FormApplication {
             const folder = await RetrieveHelpers.getFolderAsync(dataTmp);
             // Must be a folder of roll tables.
             if (folder.type !== "RollTable") {
-                Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+                Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
                 return false;
             }
             rollTables = folder.contents;
@@ -687,7 +687,7 @@ export default class BRTActorList extends FormApplication {
         if (isPack) {
             const pack = await RetrieveHelpers.getCompendiumCollectionAsync(dataTmp); // game.packs.get(data.id);
             if (pack.metadata.type !== "RollTable") {
-                Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
+                Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`), true);
                 return false;
             }
 
@@ -704,7 +704,7 @@ export default class BRTActorList extends FormApplication {
         }
 
         if (!rollTables?.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`), true);
             return false;
         }
 
@@ -737,8 +737,8 @@ export default class BRTActorList extends FormApplication {
             });
         }
         Logger.info(
-            Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
-                amount: rollTables.length,
+            localize(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
+                amount: rollTables.length.toString(),
                 name: actor.name,
             }),
             true,

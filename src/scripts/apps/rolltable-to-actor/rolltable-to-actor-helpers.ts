@@ -8,6 +8,7 @@ import Logger from "../../lib/Logger";
 import { RetrieveHelpers } from "../../lib/retrieve-helpers";
 import ItemPilesHelpers from "../../lib/item-piles-helpers";
 import { isEmptyObject } from "../../lib/lib";
+import { localize } from "../../../utils/localize";
 
 export class RollTableToActorHelpers {
     /**
@@ -79,7 +80,7 @@ export class RollTableToActorHelpers {
             .join(", ");
         const controlledActors = [actor];
         const actorNames = controlledActors.map((a) => a.name).join(", ");
-        const infoStr = Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.importSuccess`, {
+        const infoStr = localize(`${CONSTANTS.MODULE_ID}.label.importSuccess`, {
             itemNames: itemNames,
             actorNames: actorNames,
         });
@@ -137,7 +138,7 @@ export class RollTableToActorHelpers {
             })
             .join(", ");
         const actorNames = controlledActors.map((a) => a.name).join(", ");
-        const infoStr = Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.importSuccess`, {
+        const infoStr = localize(`${CONSTANTS.MODULE_ID}.label.importSuccess`, {
             itemNames: itemNames,
             actorNames: actorNames,
         });
