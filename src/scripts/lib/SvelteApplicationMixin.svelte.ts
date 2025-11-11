@@ -1,6 +1,12 @@
 import type { DeepPartial, Mixin } from "fvtt-types/utils";
 import { mount, unmount } from "svelte";
 import type { ExtendedButton } from "../components/FormButtons.svelte";
+import {
+    ensureSheetStoredValues,
+    setSvelteElement,
+    setSvelteInstance,
+    triggerUpdates,
+} from "../libs/reactiveSheet.svelte";
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -58,7 +64,8 @@ function SvelteApplicationMixin<
             options: DeepPartial<RenderOptions>,
         ): Promise<any> {
             // Update context for props
-
+            ensureSheetStoredValues(this);
+            triggerUpdates(this);
             return "";
         }
 
@@ -83,15 +90,21 @@ function SvelteApplicationMixin<
                 actor: "actor" in this ? this.actor : undefined,
             };
 
-            this.#componentInstance = mount(component, {
-                target,
-                props: { ...this.props, ...context, ...obj },
-                context: new Map<string, unknown>([
-                    ["options", this.options],
-                    ["application", this],
-                    ["onSubmit", this.#onSubmitForm.bind(this)],
-                ]),
-            });
+            ensureSheetStoredValues(this);
+            this.#componentInstance = setSvelteInstance(
+                this,
+                mount(component, {
+                    target,
+                    props: { ...this.props, ...context, ...obj },
+                    context: new Map<string, unknown>([
+                        ["options", this.options],
+                        ["application", this],
+                        ["onSubmit", this.#onSubmitForm.bind(this)],
+                    ]),
+                }),
+            );
+
+            setSvelteElement(target);
 
             return frame;
         }

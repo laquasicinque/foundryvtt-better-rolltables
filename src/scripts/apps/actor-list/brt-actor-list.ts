@@ -1,7 +1,14 @@
 import { CONSTANTS } from "../../constants/constants.ts";
 import Logger from "../../lib/Logger.ts";
 import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
-import { getRollTable, getRollTableSync, getFolder, getCompendiumCollection, getCompendiumCollectionSync, getActor } from "../../lib/getters.ts";
+import {
+    getRollTable,
+    getRollTableSync,
+    getFolder,
+    getCompendiumCollection,
+    getCompendiumCollectionSync,
+    getActor,
+} from "../../lib/getters.ts";
 import API from "../../API.ts";
 import { BRTUtils } from "../../core/utils.ts";
 import { parseAsArray, testRegexTable } from "../../lib/lib.ts";
@@ -645,17 +652,14 @@ export default class BRTActorList extends FormApplication {
      * @param {Object} [options={}]
      * @returns {Promise<RollTable[]>}
      */
-    static async addRollTablesToActorList(actor, data, options = {}) {
-        let dataTmp = null;
-        if (!dataTmp) {
-            dataTmp = await getRollTable(data, true);
-        }
-        if (!dataTmp) {
-            dataTmp = await getFolder(data, true);
-        }
-        if (!dataTmp) {
-            dataTmp = await getCompendiumCollection(data, true);
-        }
+    static async addRollTablesToActorList(
+        actor: Actor | string,
+        data:
+            | RollTable
+            | Folder
+            | foundry.documents.collections.CompendiumCollection<foundry.documents.collections.CompendiumCollection.DocumentName>,
+        options = {},
+    ) {
         const isFolder = dataTmp instanceof Folder;
         const isTable = dataTmp instanceof RollTable;
         const isPack = dataTmp instanceof CompendiumCollection;
@@ -798,7 +802,7 @@ export default class BRTActorList extends FormApplication {
      *
      * @param {Actor|string} actor The reference to the actor entity, can be a Actor or a actor id, uuid, name
      */
-    static async tryToUpdateActorWithBRTActorListPreFilled(actor) {
+    static async tryToUpdateActorWithBRTActorListPreFilled(actor: string | Actor) {
         const compendiumsToCheck = [];
         const rollTablesFoldersToCheck = [];
         const explicitRollTables = [];
@@ -815,7 +819,7 @@ export default class BRTActorList extends FormApplication {
         }
         for (const rollTable of game.tables.contents) {
             if (rollTable.name?.trim().startsWith("BRT")) {
-                explicitRollTables.push(folder.name);
+                explicitRollTables.push(rollTable.name);
             }
         }
 
@@ -836,21 +840,21 @@ export default class BRTActorList extends FormApplication {
      * A "Save Time" method for attempting to link through certain filters
      * character objects to objects in a compendium list, useful when transferring
      * an actor from one world to another
-     *
-     * @param {Actor|string} actor The reference to the actor entity, can be a Actor or a actor id, uuid, name
-     * @param {Object} options
-     * @param {string|string[]} [options.compendiumsToCheck=null] A list of compendium collection references to the compendium collection entities, can be a CompendiumCollection or a CompendiumCollection id, uuid, name
-     * @param {string|string[]} [options.compendiumsFoldersToCheck=null] A list of folder  references (usually names) in the compendium directory from which try to retrieve collections
-     * @param {string|string[]} [options.rollTablesFoldersToCheck=null] A list of folder  references (usually names) in the rolltable directory from which try to retrieve collections
-     * @param {boolean} [options.regexEnableExactMatch=false] Enable Exact Match.
-     * @param {boolean} [options.regexEnableAnySuffixMatch=false] Enable Any Suffix Match.
-     * @param {boolean} [options.regexForceCheckOnNameIfNotFoundedMatch=false] Enable Any Suffix Match.
-     * @param {string|string[]} [options.regexExplicitStringToCheck=null] A list of string to check for retrieve the rolltable usually is the name of the actor. If you set this the actor name is ignored
-     * @param {string[]|RollTable[]} [options.explicitRollTables=null]
-     * @return {Promise<void>}
      */
-    static async tryToUpdateActorWithBRTActorList(actor, options) {
-        const actorToUpdate = await getActor(actor, false);
+    static async tryToUpdateActorWithBRTActorList(
+        actor: string | Actor,
+        options: {
+            compendiumsToCheck?: string | string[];
+            compendiumsFoldersToCheck?: string | string[];
+            rollTablesFoldersToCheck?: string | string[];
+            regexEnableExactMatch?: boolean;
+            regexEnableAnySuffixMatch?: boolean;
+            regexForceCheckOnNameIfNotFoundedMatch?: boolean;
+            regexExplicitStringToCheck?: string | string[];
+            explicitRollTables?: string[] | RollTable[];
+        } = {},
+    ): Promise<void> {
+        const actorToUpdate = await getActor(actor)!;
         if (!actorToUpdate) {
             Logger.warn(`tryToUpdateActorWithBRTActorList | No Actor is been passed`, true);
             return;
@@ -866,9 +870,8 @@ export default class BRTActorList extends FormApplication {
         const forceCheckOnNameIfNotFoundedMatch = options.regexForceCheckOnNameIfNotFoundedMatch;
 
         const stringsToCheck = parseAsArray(options.regexExplicitStringToCheck);
-        if (stringsToCheck?.length <= 0) {
-            stringsToCheck.push(actor.name);
-        }
+
+        if (stringsToCheck?.length <= 0) stringsToCheck.push(actorToUpdate.name);
 
         let compendiumsReferencesToCheck = parseAsArray(compendiumsPassed);
         let compendiumsFoldersToCheck = parseAsArray(compendiumsFoldersPassed);
@@ -885,10 +888,13 @@ export default class BRTActorList extends FormApplication {
             stringsToCheck,
         );
 
-        const rollTableDocumentsToCheckMap = {};
+        const rollTableDocumentsToCheckMap: Record<
+            string,
+            foundry.abstract.Document.ImplementationFor<foundry.abstract.Document.Type>[]
+        > = {};
 
         for (const pack of game.packs.contents) {
-            if (pack.metadata.type === "RollTable" && compendiumsFoldersToCheck.includes(pack.folder?.name)) {
+            if (pack.metadata.type === "RollTable" && compendiumsFoldersToCheck.includes(pack.folder?.name!)) {
                 // TODO add regex ?
                 if (!compendiumsReferencesToCheck.includes(pack.metadata.id)) {
                     compendiumsReferencesToCheck.push(`${pack.metadata.packageName}.${pack.metadata.name}`);
@@ -898,7 +904,7 @@ export default class BRTActorList extends FormApplication {
 
         let compendiumsRollTableToCheck = [];
         for (const ref of compendiumsReferencesToCheck) {
-            const comp = await getCompendiumCollection(ref, false);
+            const comp = await getCompendiumCollection(ref);
             if (comp) {
                 compendiumsRollTableToCheck.push(comp);
             } else {
@@ -907,7 +913,7 @@ export default class BRTActorList extends FormApplication {
         }
 
         for (const pack of compendiumsRollTableToCheck) {
-            const comp = await getCompendiumCollection(pack, false);
+            const comp = await getCompendiumCollection(pack);
             if (comp) {
                 if (comp.metadata.type === "RollTable") {
                     const documentsRetrieved = await comp.getDocuments();
@@ -925,19 +931,12 @@ export default class BRTActorList extends FormApplication {
             }
         }
 
-        /*
-        for(const rollTable of game.tables.contents) {
-            rollTableDocumentsToCheckMap[rollTable.name] ??= [];
-            rollTableDocumentsToCheckMap[rollTable.name].push(doc);
-        }
-        */
-
         for (const rollTableRef of explicitRollTablesToCheck) {
-            const doc = await getRollTable(rollTableRef, true, false);
+            const doc = await getRollTable(rollTableRef);
             if (doc) {
                 Logger.info(`tryToUpdateActorWithBRTActorList | Added explicit rollTable '${doc.name}|${doc.uuid}'`);
-                rollTableDocumentsToCheckMap[rollTable.name] ??= [];
-                rollTableDocumentsToCheckMap[rollTable.name].push(doc);
+                rollTableDocumentsToCheckMap[doc.name] ??= [];
+                rollTableDocumentsToCheckMap[doc.name].push(doc);
             } else {
                 Logger.warn(`tryToUpdateActorWithBRTActorList | Cannot find explicit rollTable '${rollTableRef}'`);
             }
@@ -959,7 +958,7 @@ export default class BRTActorList extends FormApplication {
             }
         }
 
-        if (Object.keys(rollTableDocumentsToCheckMap).length === 0) {
+        if (foundry.utils.isEmpty(rollTableDocumentsToCheckMap)) {
             Logger.warn(`tryToUpdateActorWithBRTActorList | No documents were found with these filters`, true);
             return;
         }
@@ -967,13 +966,13 @@ export default class BRTActorList extends FormApplication {
         let rollTablesChecked = [];
         // BY default i check all the rolltable on the world
         const optionsRegex = {
-            enableExactMatch: enableExactMatch,
-            enableAnySuffixMatch: enableAnySuffixMatch,
-            forceCheckOnNameIfNotFoundedMatch: forceCheckOnNameIfNotFoundedMatch,
+            enableExactMatch,
+            enableAnySuffixMatch,
+            forceCheckOnNameIfNotFoundedMatch,
         };
 
         for (const [rollTableName, rollTableDocumentsArray] of Object.entries(rollTableDocumentsToCheckMap)) {
-            const uuidAvoidDuplicate = [];
+            const uuidAvoidDuplicate = new Set();
             Logger.info(
                 `tryToUpdateActorWithBRTActorList | Start check documents with name ${rollTableName}: `,
                 false,
@@ -981,14 +980,15 @@ export default class BRTActorList extends FormApplication {
             );
             for (const rollTableDoc of rollTableDocumentsArray) {
                 for (const stringToCheck of stringsToCheck) {
-                    if (testRegexTable(stringToCheck, rollTableDoc, optionsRegex)) {
-                        if (!uuidAvoidDuplicate.includes(rollTableDoc.uuid)) {
-                            Logger.info(
-                                `tryToUpdateActorWithBRTActorList | Checked rolltable '${rollTableDoc.name}|${rollTableDoc.uuid}'`,
-                            );
-                            rollTablesChecked.push(rollTableDoc);
-                            uuidAvoidDuplicate.push(rollTableDoc.uuid);
-                        }
+                    if (
+                        testRegexTable(stringToCheck, rollTableDoc, optionsRegex) &&
+                        !uuidAvoidDuplicate.has(rollTableDoc.uuid)
+                    ) {
+                        Logger.info(
+                            `tryToUpdateActorWithBRTActorList | Checked rolltable '${rollTableDoc.name}|${rollTableDoc.uuid}'`,
+                        );
+                        rollTablesChecked.push(rollTableDoc);
+                        uuidAvoidDuplicate.add(rollTableDoc.uuid);
                     }
                 }
             }

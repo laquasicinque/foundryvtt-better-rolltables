@@ -37,6 +37,7 @@
         "fancy-log": "^2.0.0",
         "fvtt-types": "github:League-of-Foundry-Developers/foundry-vtt-types#main",
         "husky": "^9.1.7",
+        "item-piles": "github:laquasicinque/FoundryVTT-ItemPiles#feat/add-item-piles-types",
         "jsdoc": "^4.0.4",
         "lint-staged": "^16.2.0",
         "prettier": "^3.6.2",

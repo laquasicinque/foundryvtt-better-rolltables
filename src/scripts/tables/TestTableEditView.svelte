@@ -4,6 +4,7 @@
     import type { AnyFunction } from "../../types";
     import FormGroup from "../../components/FormGroup.svelte";
     import { preventDefault } from "svelte/legacy";
+    import { getSheetFns } from "../libs/reactiveSheet.svelte";
 
     type Props = {
         table: foundry.documents.collections.RollTables.Implementation;
@@ -12,13 +13,7 @@
 
     let { table, sheet }: Props = $props();
 
-    const { pubs, subs } = getContext<{
-        subs: <Fn extends AnyFunction>(fn: Fn) => Fn;
-        /**
-         * triggers/publishes version changes
-         */
-        pubs: <Fn extends AnyFunction>(fn: Fn) => Fn;
-    }>("pubsub");
+    const { pubs, subs } = getSheetFns(sheet)
 
     const toggleEdit = pubs(async (e) => {
         e.preventDefault();

@@ -1,16 +1,19 @@
 import { CONSTANTS } from "../constants/constants";
 
-export class RichResultEdit extends DocumentSheet {
+export class RichResultEdit extends foundry.applications.api.DocumentSheet {
     /**
      * @param {TableResult} result
      */
-    constructor(result, options) {
+    constructor(result: TableResult, options) {
         super(result, options);
-        this.options.id = `richedit-${result.uuid}`;
-        this.options.title = game.i18n.format(`${CONSTANTS.MODULE_ID}.label.RichEdit.Title`, {
-            table: result.parent.name,
-            result: result.id,
-        });
+        this.options = {
+            ...this.options,
+            id: `richedit-${result.uuid}`,
+            title: game.i18n.format(`${CONSTANTS.MODULE_ID}.label.RichEdit.Title`, {
+                table: result.parent.name,
+                result: result.id,
+            }),
+        };
 
         this.resolve = options.resolve;
 

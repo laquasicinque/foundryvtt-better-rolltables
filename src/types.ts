@@ -60,3 +60,12 @@ export type OnlySelectedPartial<T, K extends keyof T> = T extends unknown
 export type Prettify<T> = {
     [K in keyof T]: T[K];
 } & {};
+
+export type PropertiesOnly<T> = {
+    [K in keyof T as T[K] extends Function ? never : K]: T[K];
+};
+export type ToObjectType<T> = "toObject" extends keyof T
+    ? T["toObject"] extends AnyFunction
+        ? ReturnType<T["toObject"]>
+        : never
+    : never;

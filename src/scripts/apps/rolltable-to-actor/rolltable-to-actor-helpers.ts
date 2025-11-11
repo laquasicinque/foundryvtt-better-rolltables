@@ -9,6 +9,7 @@ import { getCompendiumCollection } from "../../lib/getters";
 import ItemPilesHelpers from "../../lib/item-piles-helpers";
 import { isEmptyObject } from "../../lib/lib";
 import { localize } from "../../../utils/localize";
+import type { PropertiesOnly } from "../../../types";
 
 export class RollTableToActorHelpers {
     /**
@@ -17,7 +18,10 @@ export class RollTableToActorHelpers {
      * @param {Object} options
      * @returns {Promise<ItemData[]>} Item Data Array.  An array of objects, each containing the item that was added or updated, and the quantity that was added
      */
-    static async retrieveItemsDataFromRollTableResult(table, options = {}) {
+    static async retrieveItemsDataFromRollTableResult(
+        table: RollTable,
+        options = {},
+    ): Promise<PropertiesOnly<Item> | Item> {
         let itemsData = await ItemPilesHelpers.retrieveItemsDataFromRollTable(table, options);
         /*
     let brt = new BetterTables();
@@ -31,7 +35,7 @@ export class RollTableToActorHelpers {
         return itemsData;
     }
 
-    static async retrieveItemsDataFromRollTableResultSpecialHarvester(table, options = {}) {
+    static async retrieveItemsDataFromRollTableResultSpecialHarvester(table: RollTable, options = {}) {
         let itemsData = await ItemPilesHelpers.retrieveItemsDataFromRollTable(table, options);
         /*
     let brt = new BetterTables();
@@ -45,9 +49,16 @@ export class RollTableToActorHelpers {
         return itemsData;
     }
 
-    static async addRollTableItemsToActor(table, actor, options = {}) {
+    static async addRollTableItemsToActor(
+        table: RollTable | string,
+        actor: BRT.ActorOrToken,
+        options: {
+            rollsAmount?: number;
+            timesToRoll?: string;
+        } = {},
+    ) {
         const itemsData = await ItemPilesHelpers.populateActorOrTokenViaTable(actor, table, {
-            targetActor: actor,
+            targetActor: !!actor,
             removeExistingActorItems: false,
             timesToRoll: isEmptyObject(options?.rollsAmount)
                 ? isEmptyObject(options?.timesToRoll)
@@ -64,18 +75,17 @@ export class RollTableToActorHelpers {
         // Notify the user of items added
 
         let itemNames = itemsData
-            .map((i) => {
-                const itemTmp = i.item;
+            .map(({ item }) => {
                 const itemStackAttribute = game.itempiles.API.ITEM_QUANTITY_ATTRIBUTE; // game.settings.get(CONSTANTS.MODULE_ID, SETTINGS.QUANTITY_PROPERTY_PATH);
                 if (!itemStackAttribute) {
-                    return itemTmp.name;
+                    return item.name;
                 }
                 // const stack = parseInt(foundry.utils.getProperty(i.system, itemStackAttribute));
-                const stack = parseInt(foundry.utils.getProperty(itemTmp, itemStackAttribute));
+                const stack = parseInt(foundry.utils.getProperty(item, itemStackAttribute) as string);
                 if (stack <= 1) {
-                    return itemTmp.name;
+                    return item.name;
                 }
-                return `${stack} ${itemTmp.name}`;
+                return `${stack} ${item.name}`;
             })
             .join(", ");
         const controlledActors = [actor];
@@ -86,8 +96,7 @@ export class RollTableToActorHelpers {
         });
         Logger.info(infoStr, true);
         //Logger.info(Logger.i18n(`${CONSTANTS.MODULE_ID}.label.importSuccess`), true);
-        const items = itemsData;
-        return items;
+        return itemsData;
     }
 
     /**
@@ -100,7 +109,13 @@ export class RollTableToActorHelpers {
      * @param {number} customLimit
      * @return {void} array of item data
      */
-    static async addResultsToControlledTokens(token, results, stackSame = true, isTokenActor = false, customLimit = 0) {
+    static async addResultsToControlledTokens(
+        token: TokenDocument | foundry.documents.BaseToken,
+        results: TableResult[],
+        stackSame = true,
+        isTokenActor = false,
+        customLimit = 0,
+    ) {
         // Grab the items
         let itemsData = await RollTableToActorHelpers.resultsToItemsData(results);
         if (itemsData.length === 0) {
@@ -130,7 +145,7 @@ export class RollTableToActorHelpers {
                     return itemTmp.name;
                 }
                 // const stack = parseInt(foundry.utils.getProperty(i.system, itemStackAttribute));
-                const stack = parseInt(foundry.utils.getProperty(itemTmp, itemStackAttribute));
+                const stack = parseInt(foundry.utils.getProperty(itemTmp, itemStackAttribute) as string);
                 if (stack <= 1) {
                     return itemTmp.name;
                 }
@@ -186,7 +201,7 @@ export class RollTableToActorHelpers {
      * @param {TableResult} r
      * @return {Promise<{ItemData}>} item data
      */
-    static async resultToItemData(r) {
+    static async resultToItemData(r: TableResult) {
         let document = null;
         if (!r.documentId || r.type === CONST.TABLE_RESULT_TYPES.TEXT) {
             if (foundry.utils.getProperty(r, `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_UUID}`)) {
@@ -240,7 +255,7 @@ export class RollTableToActorHelpers {
         // Try first to load item from item list
         if (!document) {
             // if an item with this name exist we load that item data, otherwise we create a new one
-            document = game.items.getName(r.text);
+            document = game.items.getName(r.html);
         }
 
         if (!document) {
@@ -285,7 +300,7 @@ export class RollTableToActorHelpers {
         } else if (document instanceof Actor && game.itempiles.API.ITEM_CLASS_LOOT_TYPE) {
             Logger.debug(`The Table Result is not a item but a Actor`, false, r);
             itemTmp = {};
-            itemTmp.name = `${r.text || document?.name} Portrait`;
+            itemTmp.name = `${r.html || document?.name} Portrait`;
             itemTmp.img = document?.img || "icons/svg/mystery-man.svg";
             itemTmp.type = game.itempiles.API.ITEM_CLASS_LOOT_TYPE;
             ItemPilesHelpers.setItemCost(itemTmp, await BRTBetterHelpers.tryRoll("1d20 +10", 1)); // TODO MAKE MORE RANDOM
@@ -295,7 +310,7 @@ export class RollTableToActorHelpers {
         } else if (document instanceof Scene && game.itempiles.API.ITEM_CLASS_LOOT_TYPE) {
             Logger.debug(`The Table Result is not a item but a Scene`, false, r);
             itemTmp = {};
-            itemTmp.name = `Map of ${r.text || document?.name}`;
+            itemTmp.name = `Map of ${r.html || document?.name}`;
             itemTmp.img = document?.thumb || document?.img || "icons/svg/direction.svg";
             itemTmp.type = game.itempiles.API.ITEM_CLASS_LOOT_TYPE;
             ItemPilesHelpers.setItemCost(itemTmp, await BRTBetterHelpers.tryRoll("1d20 +10", 1)); // TODO MAKE MORE RANDOM

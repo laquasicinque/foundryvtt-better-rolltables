@@ -1,6 +1,7 @@
 import { createCoercer } from "./coercer";
 import Logger from "./Logger";
 import { stringIsUuid } from "./document-utils";
+import type { AnyConstructor, AnyFunction } from "../../types";
 
 const gettables = {
     user: {
@@ -56,13 +57,34 @@ const gettables = {
             return game.packs;
         },
         class: foundry.documents.collections.CompendiumCollection,
+    } as {
+        collection: typeof game.packs;
+        class: typeof foundry.documents.collections.CompendiumCollection<foundry.documents.collections.CompendiumCollection.DocumentName>;
+        forceType?: <T extends foundry.documents.collections.CompendiumCollection.DocumentName>(
+            resolvable: GetFromResolvable<foundry.documents.collections.CompendiumCollection<T>>,
+        ) => Promise<foundry.documents.collections.CompendiumCollection<T>>;
+        forceTypeSync?: <T extends foundry.documents.collections.CompendiumCollection.DocumentName>(
+            resolvable: GetFromResolvable<foundry.documents.collections.CompendiumCollection<T>>,
+        ) => foundry.documents.collections.CompendiumCollection<T>;
     },
 } as const;
 
-type GetFromResolvable<Class> = Class extends unknown ? string | Class | { uuid: string; document: Class } : never;
+type Gettables = typeof gettables;
+type GettableKeys = keyof Gettables;
+
+type GetFromResolvable<Class> = Class extends unknown ? string | Class | { uuid: string } | { document: Class } : never;
+type GetterFn<K extends GettableKeys, TElse> = Gettables[K] extends {
+    forceType?: infer Fun extends AnyFunction;
+    forceTypeSync?: infer SyncFun extends AnyFunction;
+}
+    ? // Match the returntype Promise of the regular result
+      TElse extends (...args: any[]) => Promise<unknown>
+        ? Fun
+        : SyncFun
+    : TElse;
 
 type Fn<Input, Output> = (input: Input) => Output;
-type InstanceOf<K extends keyof typeof gettables> = InstanceType<(typeof gettables)[K]["class"]>;
+type InstanceOf<K extends GettableKeys> = InstanceType<(typeof gettables)[K]["class"]>;
 
 export const getUser = _createGetter("user");
 export const getActor = _createGetter("actor");
@@ -84,10 +106,57 @@ export const getRollTableSync = _createSyncGetter("rollTable");
 export const getFolderSync = _createSyncGetter("folder");
 export const getCompendiumCollectionSync = _createSyncGetter("compendiumCollection");
 
-function _createGetter<K extends keyof typeof gettables>(
+export const assertsUser = _createAsserter("user");
+export const assertsActor = _createAsserter("actor");
+export const assertsJournal = _createAsserter("journal");
+export const assertsMacro = _createAsserter("macro");
+export const assertsScene = _createAsserter("scene");
+export const assertsItem = _createAsserter("item");
+export const assertsRollTable = _createAsserter("rollTable");
+export const assertsFolder = _createAsserter("folder");
+export const assertsCompendiumCollection = _createAsserter("compendiumCollection");
+
+type X = typeof assertsRollTable;
+
+type AssertFn<K extends GettableKeys> = <T>(
+    input: unknown,
+) => typeof input extends Promise<unknown>
+    ? Promise<InstanceType<Gettables[K]["class"]>>
+    : InstanceType<Gettables[K]["class"]>;
+
+function _createAsserter<K extends GettableKeys>(k: K): AssertFn<K> {
+    // NOTE: we don't cache gettables[k].class here as I'm not confident the instance will be always be the same/available
+    // as collections aren't
+    return (
+        input: unknown,
+    ): typeof input extends Promise<unknown>
+        ? Promise<InstanceType<Gettables[K]["class"]>>
+        : InstanceType<Gettables[K]["class"]> => {
+        if (input instanceof Promise) {
+            return (async function _assertAsync() {
+                const result = await input;
+
+                _asserts(result, gettables[k].class);
+
+                return result;
+            })() as any; // I don't wanna do this but TS can't understand this type well enough
+        }
+
+        _asserts(input, gettables[k].class);
+
+        return input;
+    };
+}
+
+function _asserts<Cls extends AnyConstructor>(input: unknown, cls: Cls): asserts input is Cls {
+    if (!(input instanceof cls)) throw new TypeError(`Expected ${cls}. Received ${input}`);
+}
+
+function _createGetter<K extends GettableKeys>(
     k: K,
-): Fn<GetFromResolvable<InstanceOf<K>>, Promise<InstanceOf<K> | undefined>> {
-    const { collection, class: cls } = gettables[k];
+): GetterFn<K, Fn<GetFromResolvable<InstanceOf<K>>, Promise<InstanceOf<K> | undefined>>> {
+    const gettable = gettables[k];
+    const { class: cls } = gettable;
 
     return createCoercer<typeof cls, GetFromResolvable<typeof cls>>(
         (val): val is typeof cls => val instanceof cls,
@@ -104,18 +173,19 @@ function _createGetter<K extends keyof typeof gettables>(
                 }
             } else {
                 yield fromUuid(value);
-                yield collection.get(value) as unknown as typeof cls;
+                yield gettable.collection.get(value) as unknown as typeof cls;
                 // yield source.getName(idOrUuidOrName) as T;
             }
         },
         { async: true },
-    ) as Fn<GetFromResolvable<InstanceOf<K>>, Promise<InstanceOf<K> | undefined>>;
+    ) as GetterFn<K, Fn<GetFromResolvable<InstanceOf<K>>, Promise<InstanceOf<K> | undefined>>>;
 }
 
-function _createSyncGetter<K extends keyof typeof gettables>(
+function _createSyncGetter<K extends GettableKeys>(
     k: K,
-): Fn<GetFromResolvable<InstanceOf<K>>, InstanceOf<K> | undefined> {
-    const { collection, class: cls } = gettables[k];
+): GetterFn<K, Fn<GetFromResolvable<InstanceOf<K>>, InstanceOf<K> | undefined>> {
+    const gettable = gettables[k];
+    const { class: cls } = gettable;
 
     return createCoercer<typeof cls, GetFromResolvable<typeof cls>>(
         (val): val is typeof cls => val instanceof cls,
@@ -132,17 +202,17 @@ function _createSyncGetter<K extends keyof typeof gettables>(
                 }
             } else {
                 yield fromUuidSync(value) as unknown as typeof cls;
-                yield collection.get(value) as unknown as typeof cls;
+                yield gettable.collection.get(value) as unknown as typeof cls;
                 // yield source.getName(idOrUuidOrName) as T;
             }
         },
-    ) as Fn<GetFromResolvable<InstanceOf<K>>, InstanceOf<K> | undefined>;
+    ) as GetterFn<K, Fn<GetFromResolvable<InstanceOf<K>>, InstanceOf<K> | undefined>>;
 }
 
 /**
  * Get a token from various input types (Token, TokenDocument, Actor, UUID, ID, or name)
  */
-export function getTokenSync(target: any): Token | undefined {
+export function getTokenSync(target: GetFromResolvable<Token>): Token | dnd5e.documents.TokenDocument5e | undefined {
     if (!target) {
         throw Logger.error(`Token is undefined`, true, target);
     }

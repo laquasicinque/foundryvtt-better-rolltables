@@ -3,23 +3,18 @@
     import FormButtons from "../../components/FormButtons.svelte";
     import type { SvelteAppConfiguration } from "../lib/SvelteApplicationMixin.svelte";
     import { preventDefault } from "svelte/legacy";
-    import { triggerUpdates } from "../libs/reactiveSheet.svelte";
+    import { getSheetFns, triggerUpdates } from "../libs/reactiveSheet.svelte";
     import FormGroup from "../../components/FormGroup.svelte";
     import SheetTabs from "../../components/SheetTabs.svelte";
     import TestTableEditView from "./TestTableEditView.svelte";
     import TestTableDisplayView from "./TestTableDisplayView.svelte";
+    import { RichResultEdit } from "../core/brt-result-editor";
     type AnyFunction = (...args: any[]) => any;
 
     const { data: rawData, sheet: rawSheet } = $props() as {
         data: foundry.documents.collections.RollTables.Implementation;
     };
-    const { pubs, subs } = getContext<{
-        subs: <Fn extends AnyFunction>(fn: Fn) => Fn;
-        /**
-         * triggers/publishes version changes
-         */
-        pubs: <Fn extends AnyFunction>(fn: Fn) => Fn;
-    }>("pubsub");
+    const { subs } = getSheetFns(rawSheet)
 
     let table = $derived.by(subs(() => rawData));
     let sheet = $derived.by(subs(() => rawSheet));
@@ -27,7 +22,7 @@
 
     let buttons = $derived.by(
         subs(() => {
-            const buttons: { type: string; action?: string; icon: string; label: string }[] = [
+            const buttons: { type: string; action?: string; icon: string; label: string, callback?: (e: MouseEvent) => void }[] = [
                 {
                     type: "button",
                     action: "resetResults",
@@ -40,6 +35,14 @@
                     icon: "fa-solid fa-dice-d20",
                     label: "TABLE.ACTIONS.DrawResult",
                 },
+                {
+                    type: "button",
+                    icon: 'fa-solid fa-poostorm',
+                    label: 'experiement',
+                    callback: (e) => {
+                        RichResultEdit.open(table.results.contents[0])
+                    }
+                }
             ];
             if (mode === "edit") {
                 buttons.unshift({

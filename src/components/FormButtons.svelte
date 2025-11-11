@@ -32,7 +32,7 @@
     );
 </script>
 
-{#each buttons as button}
+{#each buttons as button (button.label)}
     <button
         class={button.class}
         type={button.type}

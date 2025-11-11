@@ -17,7 +17,7 @@
 ### 🔄 Application V2 Conversions (Critical Priority)
 These classes need to be converted from legacy Foundry applications to ApplicationV2:
 
-- [ ] **BRTActorList** (`src/scripts/apps/actor-list/brt-actor-list.ts`)
+- [x] **BRTActorList** (`src/scripts/apps/actor-list/brt-actor-list.ts`)
   - Currently extends `FormApplication` → Convert to `ApplicationV2`
   - Handles party/actor list management for loot distribution
   - Update render patterns and event handling

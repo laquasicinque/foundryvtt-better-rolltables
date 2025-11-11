@@ -13,11 +13,38 @@ import { BRTHarvestHelpers } from "../tables/harvest/harvest-helpers.ts";
 export class BetterRollTable {
     // extends RollTable {
 
+    table: RollTable;
+
+    options: {
+        resetTable: any;
+        normalizeTable: any;
+        usePercentage: any;
+        rollAsTableTypeAllTheTables: any;
+        dc: undefined;
+        skills: undefined;
+        useDynamicDc: any;
+        customRoll: any;
+        rollsAmount: any;
+        roll: string;
+        results: unknown[];
+        recursive: boolean;
+        displayChat: boolean;
+        rollMode: unknown;
+        _depth: number;
+        rollAsTableType?: BRT.Type;
+    };
+
+    mainRoll: undefined;
+    blackListForDistinct: Set<unknown>;
+    rollAsTableType: BRT.Type;
+    tableUuid: string;
+    results: any[];
+
     get rollMode() {
         return this.options.rollMode;
     }
 
-    constructor(table, options) {
+    constructor(table: RollTable, options: BetterRollTable["options"]) {
         this.table = table;
         this.options = foundry.utils.mergeObject(
             {
@@ -31,7 +58,7 @@ export class BetterRollTable {
             options,
         );
         this.mainRoll = undefined;
-        this.blackListForDistinct = [];
+        this.blackListForDistinct = new Set();
         this.rollAsTableType = this.options.rollAsTableType
             ? this.options.rollAsTableType
             : this.table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY);
@@ -89,7 +116,7 @@ export class BetterRollTable {
      * @param {Object} [options.messageData={}]     Additional data which customizes the created messages
      * @param {Object} [options.messageOptions={}]  Additional options which customize the created messages
      */
-    async toMessage(results, { roll = null, messageData = {}, messageOptions = {} } = {}) {
+    async toMessage(results: TableResult[], { roll = null, messageData = {}, messageOptions = {} } = {}) {
         const speaker = ChatMessage.getSpeaker();
 
         // Construct chat data
@@ -681,7 +708,7 @@ export class BetterRollTable {
                 }
                 if (documentName === "RollTable") {
                     const id = result.documentId;
-                    const innerTable = pack ? await pack.getDocument(id) : getRollTableSync(id, true);
+                    const innerTable = pack ? await pack.getDocument(id) : getRollTableSync(id);
                     if (innerTable) {
                         const innerOptions = this.options;
                         innerOptions.rollAsTableType = this.options.rollAsTableTypeAllTheTables
@@ -893,6 +920,9 @@ export class BetterRollTable {
             options,
         );
     }
+    static create(arg0: { name: any; description: string; results: any; formula: string }, options: {}) {
+        throw new Error("Method not implemented.");
+    }
 
     /* -------------------------------------------- */
     /*  Methods BRT                                   */
@@ -906,7 +936,7 @@ export class BetterRollTable {
     async betterRoll(rollsAmount = null) {
         const amount = rollsAmount
             ? await BRTBetterHelpers.tryRoll(rollsAmount)
-            : this.options?.customRoll ?? this.options?.rollsAmount;
+            : (this.options?.customRoll ?? this.options?.rollsAmount);
 
         this.mainRoll = undefined;
         // TODO add this setting to the API ??? (DONE ?)
@@ -1085,8 +1115,8 @@ export class BetterRollTable {
 
                 let innerTable;
                 if (entry.type === CONST.TABLE_RESULT_TYPES.DOCUMENT && entry.documentCollection === "RollTable") {
-                    innerTable = getRollTableSync(entry.documentId, true);
-                } else if (entry.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
+                    innerTable = getRollTableSync(entry.documentId);
+                } else if (entry.type === CONST.TABLE_RESULT_TYPES.DOCUMENT) {
                     const entityInCompendium = await BRTUtils.findInCompendiumByName(
                         entry.documentCollection,
                         entry.text,

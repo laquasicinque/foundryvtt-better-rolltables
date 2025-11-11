@@ -1,22 +1,8 @@
 import { isEmptyObject } from "./lib";
 import Logger from "./Logger";
-import { getRollTable, getActor, getTokenSync } from "./getters";
+import { getRollTable, getActor, getTokenSync, assertsRollTable } from "./getters";
 
 export default class ItemPilesHelpers {
-    static FLAGS = {
-        VERSION: `flags.item-piles.version`,
-        PILE: `flags.item-piles.data`,
-        ITEM: `flags.item-piles.item`,
-        NO_VERSION: `flags.item-piles.-=version`,
-        NO_PILE: `flags.item-piles.-=data`,
-        NO_ITEM: `flags.item-piles.-=item`,
-        LOG: `flags.item-piles.log`,
-        SHARING: `flags.item-piles.sharing`,
-        PUBLIC_TRADE_ID: `flags.item-piles.publicTradeId`,
-        TRADE_USERS: `flags.item-piles.tradeUsers`,
-        TEMPORARY_ITEM: `flags.item-piles.temporary_item`,
-        CUSTOM_CATEGORY: `flags.item-piles.item.customCategory`,
-    };
 
     // ===================
     // CURRENCIES HELPERS
@@ -30,25 +16,25 @@ export default class ItemPilesHelpers {
     static retrieveCurrenciesRegistered() {
         const dic = [];
         const currenciesPrimary = game.itempiles.API.CURRENCIES;
-        for (let c of currenciesPrimary) {
-            dic.push({
-                primary: currency.primary,
-                name: currency.name,
-                data: currency.data,
-                img: currency.img,
-                abbreviation: currency.abbreviation,
-                exchange: currency.exchange,
-            });
-        }
-        const currenciesSecondary = game.itempiles.API.SECONDARY_CURRENCIES;
-        for (let c of currenciesSecondary) {
+        for (let currency of currenciesPrimary) {
             dic.push({
                 primary: currency.primary,
                 name: currency.name,
                 data: currency.data,
                 img: currency.img,
                 abbreviation: currency.abbreviation.toLowerCase().replace("{#}", "").trim(),
-                exchange: currency.exchange,
+                exchange: currency.exchangeRate,
+            });
+        }
+        const currenciesSecondary = game.itempiles.API.SECONDARY_CURRENCIES;
+        for (let currency of currenciesSecondary) {
+            dic.push({
+                primary: currency.primary,
+                name: currency.name,
+                data: currency.data,
+                img: currency.img,
+                abbreviation: currency.abbreviation.toLowerCase().replace("{#}", "").trim(),
+                exchange: currency.exchangeRate,
             });
         }
         return dic;
@@ -68,20 +54,20 @@ export default class ItemPilesHelpers {
     /**
      * Turns a string of currencies into an array containing the data and quantities for each currency
      *
-     * @param {string} currenciesS                               A string of currencies to convert (eg, "5gp 25sp")
+     * @param {string} currString                               A string of currencies to convert (eg, "5gp 25sp")
      *
      * @returns {Array<Record<string,number>>}                                 An array of object containing the data and quantity for each currency
      */
-    static retrieveCurrenciesSimpleFromString(currenciesS) {
-        const c = ItemPilesHelpers.generateCurrenciesStringFromString(currenciesS);
+    static retrieveCurrenciesSimpleFromString(currString: string) {
+        const c = ItemPilesHelpers.generateCurrenciesStringFromString(currString);
         if (!c) {
-            return "";
+            return;
         }
         const arr = game.itempiles.API.getCurrenciesFromString(c);
-        const currencies = {};
+        const currencies: Record<string, number> = {};
         for (const cc of arr) {
             const abbreviation = cc.abbreviation.toLowerCase().replace("{#}", "").trim();
-            currencies[abbreviation] = (cc.roll ? cc.roll.total : cc.quantity) ?? 0;
+            currencies[abbreviation] = cc.quantity ?? 0;
         }
         return currencies;
     }
@@ -93,7 +79,7 @@ export default class ItemPilesHelpers {
      *
      * @returns {string}                                 A string of currencies to convert (eg, "5gp 25sp")
      */
-    static generateCurrenciesStringFromString(currenciesS) {
+    static generateCurrenciesStringFromString(currenciesS: string | Record<string, unknown>) {
         if (!currenciesS) {
             return "";
         }
@@ -120,17 +106,14 @@ export default class ItemPilesHelpers {
             return currenciesSTmp.trim();
         }
         // Convert old brt currency data {gp: 3, cp: 2}
-        else if (
-            (typeof currenciesS === "object" || currenciesS instanceof Object) &&
-            Object.keys(currenciesS)?.length > 0
-        ) {
+        else if (typeof currenciesS === "object" && Object.keys(currenciesS)?.length > 0) {
             let currenciesSTmp = "";
             for (const currencyKey of Object.keys(currenciesS)) {
                 currenciesSTmp = currenciesSTmp + " " + currenciesS[currencyKey] + currencyKey;
             }
             return currenciesSTmp.trim();
         } else {
-            Logger.error(`Cannot parse this currencies`, currenciesS);
+            // Logger.error(`Cannot parse this currencies`, currenciesS);
             return "";
         }
     }
@@ -142,30 +125,19 @@ export default class ItemPilesHelpers {
      * @param {string} currencies[].cost - The currency cost can be a number or a roll formula.
      * @param {string} currencies[].abbreviation - The currency abbreviation e.g. GP, SP.
      */
-    static async addCurrencies(actorOrToken, currencies) {
+    static async addCurrencies(actorOrToken: BRT.ActorOrToken, currencies: string | ItemPiles.CurrencyData[]) {
         Logger.debug("addCurrencies | Currencies:", currencies);
-        if (typeof currencies === "string" || currencies instanceof String) {
-            if (!currencies) {
-                return;
-            }
+        if (typeof currencies === "string") {
+            if (!currencies) return;
+
             await game.itempiles.API.addCurrencies(actorOrToken, currencies);
         } else {
-            if (ItemPilesHelpers._isEmptyObject(currencies)) {
-                return;
-            }
-            // TODO waiting for item piles to fix this const currencyS = game.itempiles.API.getStringFromCurrencies(currencies);
-            const currenciesForItemPiles = [];
-            for (const currency of currencies) {
-                if (currency.cost && currency.abbreviation) {
-                    const currencyForItemPilesS = (Math.abs(Number(currency.cost)) + currency.abbreviation).trim();
-                    Logger.debug("addCurrencies | Currency for Item Piles:", currencyForItemPilesS);
-                    currenciesForItemPiles.push(currencyForItemPilesS);
-                }
-            }
-            Logger.debug("addCurrencies | Currencies for Item Piles:", currenciesForItemPiles);
-            const currenciesForItemPilesS = currenciesForItemPiles.join(" ");
-            Logger.debug("addCurrencies | Currencies string for Item Piles:" + currenciesForItemPilesS);
-            await game.itempiles.API.addCurrencies(actorOrToken, currenciesForItemPilesS);
+            if (ItemPilesHelpers._isEmptyObject(currencies)) return;
+
+            await game.itempiles.API.addCurrencies(
+                actorOrToken,
+                game.itempiles.API.getStringFromCurrencies(currencies),
+            );
         }
     }
 
@@ -177,64 +149,41 @@ export default class ItemPilesHelpers {
      * @param {string} currencies[].abbreviation - The currency abbreviation e.g. GP, SP.
      * @returns {void}
      */
-    static async removeCurrencies(actorOrToken, currencies) {
+    static async removeCurrencies(actorOrToken: BRT.ActorOrToken, currencies: string | ItemPiles.CurrencyData[]) {
         Logger.debug("removeCurrencies | Currencies:", currencies);
-        if (typeof currencies === "string" || currencies instanceof String) {
-            if (!currencies) {
-                return;
-            }
+        if (typeof currencies === "string") {
+            if (!currencies) return;
             await game.itempiles.API.removeCurrencies(actorOrToken, currencies);
         } else {
-            if (ItemPilesHelpers._isEmptyObject(currencies)) {
-                return;
-            }
-            // TODO waiting for item piles to fix this const currencyS = game.itempiles.API.getStringFromCurrencies(currencies);
-            const currenciesForItemPiles = [];
-            for (const currency of currencies) {
-                if (currency.cost && currency.abbreviation) {
-                    const currencyForItemPilesS = (Math.abs(Number(currency.cost)) + currency.abbreviation).trim();
-                    Logger.debug("removeCurrencies | Currency for Item Piles:", currencyForItemPilesS);
-                    currenciesForItemPiles.push(currencyForItemPilesS);
-                }
-            }
-            Logger.debug("removeCurrencies | Currencies for Item Piles:", currenciesForItemPiles);
-            const currenciesForItemPilesS = currenciesForItemPiles.join(" ");
-            Logger.debug("removeCurrencies | Currencies string for Item Piles:" + currenciesForItemPilesS);
-            await game.itempiles.API.removeCurrencies(actorOrToken, currenciesForItemPilesS);
+            if (ItemPilesHelpers._isEmptyObject(currencies)) return;
+
+            await game.itempiles.API.removeCurrencies(
+                actorOrToken,
+                game.itempiles.API.getStringFromCurrencies(currencies),
+            );
         }
     }
 
     /**
      *
      * @param {Actor|Token|TokenDocument} actorOrToken The actor or token to update
-     * @param {Object[]} currencies - The array of currencies to pass to the actor
+     * @param {string | Object[]} currencies - The array of currencies to pass to the actor
      * @param {string} currencies[].cost - The currency cost can be a number or a roll formula.
      * @param {string} currencies[].abbreviation - The currency abbreviation e.g. GP, SP.
      */
-    static async updateCurrencies(actorOrToken, currencies) {
+    static async updateCurrencies(actorOrToken: BRT.ActorOrToken, currencies: string | ItemPiles.CurrencyData[]) {
         Logger.debug("updateCurrencies | Currencies:", currencies);
-        if (typeof currencies === "string" || currencies instanceof String) {
-            if (!currencies) {
-                return;
-            }
+        if (typeof currencies === "string") {
+            if (!currencies) return;
+
             await game.itempiles.API.updateCurrencies(actorOrToken, currencies);
         } else {
-            if (ItemPilesHelpers._isEmptyObject(currencies)) {
-                return;
-            }
-            // TODO waiting for item piles to fix this const currencyS = game.itempiles.API.getStringFromCurrencies(currencies);
-            const currenciesForItemPiles = [];
-            for (const currency of currencies) {
-                if (currency.cost && currency.abbreviation) {
-                    const currencyForItemPilesS = (Math.abs(Number(currency.cost)) + currency.abbreviation).trim();
-                    Logger.debug("updateCurrencies | Currency for Item Piles:", currencyForItemPilesS);
-                    currenciesForItemPiles.push(currencyForItemPilesS);
-                }
-            }
-            Logger.debug("updateCurrencies | Currencies for Item Piles:", currenciesForItemPiles);
-            const currenciesForItemPilesS = currenciesForItemPiles.join(" ");
-            Logger.debug("updateCurrencies | Currencies string for Item Piles:" + currenciesForItemPilesS);
-            await game.itempiles.API.updateCurrencies(actorOrToken, currenciesForItemPilesS);
+            if (ItemPilesHelpers._isEmptyObject(currencies)) return;
+
+            await game.itempiles.API.updateCurrencies(
+                actorOrToken,
+                game.itempiles.API.getStringFromCurrencies(currencies),
+            );
         }
     }
 
@@ -246,31 +195,20 @@ export default class ItemPilesHelpers {
      * @param {string} currencies[].abbreviation - The currency abbreviation e.g. GP, SP.
      * @returns {boolean} The actor or token has enough money
      */
-    static hasEnoughCurrencies(actorOrToken, currencies) {
+    static hasEnoughCurrencies(actorOrToken: BRT.ActorOrToken, currencies: string | ItemPiles.CurrencyData[]) {
         Logger.debug("hasEnoughCurrencies | Currencies:", currencies);
-        if (typeof currencies === "string" || currencies instanceof String) {
-            if (!currencies) {
-                return;
-            }
+        if (typeof currencies === "string") {
+            if (!currencies) return;
+
             const currencyInfo = game.itempiles.API.getPaymentData(currencies, { target: actorOrToken });
             return currencyInfo.canBuy;
         } else {
-            if (ItemPilesHelpers._isEmptyObject(currencies)) {
-                return;
-            }
-            // TODO waiting for item piles to fix this const currencyS = game.itempiles.API.getStringFromCurrencies(currencies);
-            const currenciesForItemPiles = [];
-            for (const currency of currencies) {
-                if (currency.cost && currency.abbreviation) {
-                    const currencyForItemPilesS = (Math.abs(Number(currency.cost)) + currency.abbreviation).trim();
-                    Logger.debug("hasEnoughCurrencies | Currency for Item Piles:", currencyForItemPilesS);
-                    currenciesForItemPiles.push(currencyForItemPilesS);
-                }
-            }
-            Logger.debug("hasEnoughCurrencies | Currencies for Item Piles:", currenciesForItemPiles);
-            const currenciesForItemPilesS = currenciesForItemPiles.join(" ");
-            Logger.debug("hasEnoughCurrencies | Currencies string for Item Piles:" + currenciesForItemPilesS);
-            const currencyInfo = game.itempiles.API.getPaymentData(currenciesForItemPilesS, { target: actorOrToken });
+            if (ItemPilesHelpers._isEmptyObject(currencies)) return;
+
+            const currencyInfo = game.itempiles.API.getPaymentData(
+                game.itempiles.API.getStringFromCurrencies(currencies),
+                { target: actorOrToken },
+            );
             return currencyInfo.canBuy;
         }
     }
@@ -292,24 +230,22 @@ export default class ItemPilesHelpers {
      * @returns {Promise<array>}                                  An array of objects, each containing the item that was added or updated, and the quantity that was added
      */
     static async addItems(
-        actorOrToken,
-        itemsToAdd,
-        options = {
+        actorOrToken: BRT.ActorOrToken,
+        itemsToAdd: Array<Item | ItemPiles.ItemTransferData>,
+        options: ItemPiles.API.AddItemsOptions = {
             removeExistingActorItems: false,
             skipVaultLogging: false,
-            interactionId: false,
-            mergeSimilarItems: true,
+            interactionId: "",
         },
     ) {
         const newOptions = foundry.utils.mergeObject(
             {
                 removeExistingActorItems: false,
                 skipVaultLogging: false,
-                interactionId: false,
-                mergeSimilarItems: true,
+                interactionId: undefined,
             },
             options,
-        );
+        ) as ItemPiles.API.AddItemsOptions;
 
         if (newOptions.removeExistingActorItems && actorOrToken instanceof Actor) {
             Logger.error(
@@ -318,12 +254,7 @@ export default class ItemPilesHelpers {
             return [];
         }
 
-        const itemsData = await game.itempiles.API.addItems(actorOrToken, itemsToAdd, {
-            mergeSimilarItems: newOptions.mergeSimilarItems, // NOT SUPPORTED ANYMORE FROM ITEM PILES TO REMOVE IN THE FUTURE
-            removeExistingActorItems: newOptions.removeExistingActorItems,
-            skipVaultLogging: newOptions.skipVaultLogging,
-            interactionId: newOptions.interactionId,
-        });
+        const itemsData = await game.itempiles.API.addItems(actorOrToken, itemsToAdd, newOptions);
         Logger.debug(`addItems | Added ${itemsToAdd.length} items to ${actorOrToken.name}`, itemsData);
         return itemsData;
     }
@@ -345,7 +276,21 @@ export default class ItemPilesHelpers {
      *
      * @returns {Promise<Array<Item>>}                              An array of object containing the item data and their quantity
      */
-    static async populateActorOrTokenViaTableResults(targetActor, tableResults, options = {}) {
+    static async populateActorOrTokenViaTableResults(
+        targetActor: BRT.ActorOrToken,
+        tableResults: TableResult[],
+        options: Partial<{
+            formula: string;
+            timesToRoll: string;
+            resetTable: boolean;
+            normalizeTable: boolean;
+            displayChat: boolean;
+            rollData: object;
+            targetActor: boolean;
+            removeExistingActorItems: boolean;
+            customCategory: boolean;
+        }> = {},
+    ) {
         const newOptions = foundry.utils.mergeObject(
             {
                 formula: "",
@@ -368,14 +313,14 @@ export default class ItemPilesHelpers {
         // const tableResultsStacked = ItemPilesHelpers.stackTableResults(tableResults);
 
         const itemsToAdd = await ItemPilesHelpers._convertResultsToStackedItems(tableResults);
-        let items = [];
+
         if (targetActor) {
-            items = await ItemPilesHelpers.addItems(targetActor, itemsToAdd, {
-                removeExistingActorItems: newOptions.removeExistingActorItems,
+            return ItemPilesHelpers.addItems(targetActor, itemsToAdd, {
+                removeExistingActorItems: newOptions.removeExistingActorItems || false,
             });
         }
 
-        return items;
+        return [];
     }
 
     /**
@@ -395,7 +340,7 @@ export default class ItemPilesHelpers {
      *
      * @returns {Promise<Array<Item>>}                              An array of object containing the item data and their quantity
      */
-    static async rollItemTable(targetActor, tableReference, options = {}) {
+    static async rollItemTable(targetActor: BRT.ActorOrToken, tableReference: string | RollTable, options = {}) {
         return await ItemPilesHelpers.populateActorOrTokenViaTable(targetActor, tableReference, options);
     }
 
@@ -416,8 +361,21 @@ export default class ItemPilesHelpers {
      *
      * @returns {Promise<Array<Item>>}                              An array of object containing the item data and their quantity
      */
-    static async populateActorOrTokenViaTable(targetActor, tableReference, options = {}) {
-        const table = await getRollTable(tableReference);
+    static async populateActorOrTokenViaTable(
+        targetActor: BRT.ActorOrToken,
+        tableReference: RollTable | string,
+        options: {
+            timesToRoll?: string;
+            resetTable?: boolean;
+            normalizeTable?: boolean;
+            displayChat?: boolean;
+            rollData?: object;
+            targetActor?: boolean;
+            removeExistingActorItems?: boolean;
+            customCategory?: boolean;
+        } = {},
+    ) {
+        const table = (await getRollTable(tableReference))!;
         const newOptions = foundry.utils.mergeObject(
             {
                 timesToRoll: "1",
@@ -469,22 +427,21 @@ export default class ItemPilesHelpers {
     }
     */
         let itemsToAdd = await ItemPilesHelpers.rollTable(table, newOptions);
-        let items = [];
         // END MOD 4535992
 
         if (targetActor) {
-            items = await ItemPilesHelpers.addItems(targetActor, itemsToAdd, {
-                removeExistingActorItems: newOptions.removeExistingActorItems,
+            return await ItemPilesHelpers.addItems(targetActor, itemsToAdd, {
+                removeExistingActorItems: newOptions.removeExistingActorItems || false,
             });
         }
 
-        return items;
+        return [];
     }
 
     /**
      * @returns {Promise<ItemData[]>} Item Data Array.  An array of objects, each containing the item that was added or updated, and the quantity that was added
      */
-    static async retrieveItemsDataFromRollTable(table, options) {
+    static async retrieveItemsDataFromRollTable(table: RollTable, options) {
         return await ItemPilesHelpers.rollTable(table, options);
     }
 
@@ -494,8 +451,21 @@ export default class ItemPilesHelpers {
      * @param {Object} options
      * @returns {Promise<ItemData[]>} Item Data Array
      */
-    static async rollTable(tableReference, options) {
-        const table = await getRollTable(tableReference);
+    static async rollTable(
+        tableReference: RollTable | string,
+        options: {
+            resetTable?: boolean;
+            normalizeTable?: boolean;
+            displayChat?: boolean;
+            roll?: {};
+            customCategory?: boolean;
+            recursive?: boolean;
+            timesToRoll?: {};
+            rollsAmount?: {};
+            formula?: string;
+        } = {},
+    ) {
+        const table = await assertsRollTable(getRollTable(tableReference));
 
         const formula = table.formula;
         const resetTable = !!options.resetTable; // true;
@@ -506,11 +476,7 @@ export default class ItemPilesHelpers {
         const recursive = !!options.recursive; // true
         const rollsAmount = isEmptyObject(options.rollsAmount) ? options.timesToRoll : options.rollsAmount;
 
-        if (!options.formula) {
-            options.formula = table.formula;
-        }
-
-        //const table = await fromUuid(tableUuid);
+        options.formula ||= table.formula!;
 
         if (!table.uuid.startsWith("Compendium")) {
             if (resetTable) {
@@ -548,7 +514,7 @@ export default class ItemPilesHelpers {
         }
         */
         options.displayChat = false;
-        options.rollsAmount = rollsAmount;
+        options.rollsAmount = rollsAmount!;
         const results = await game.modules.get("better-rolltables").api.betterTableRoll(table, options);
         // END MOD 4535992
 
@@ -620,7 +586,17 @@ export default class ItemPilesHelpers {
         return itemsRetrieved;
     }
 
-    static async _convertResultsToStackedItems(results, options = {}) {
+    static async _convertResultsToStackedItems(
+        results: TableResult[],
+        options: Partial<{
+            resetTable?: boolean;
+            normalizeTable?: boolean;
+            displayChat?: boolean;
+            roll?: {};
+            customCategory?: boolean;
+            recursive?: boolean;
+        }> = {},
+    ) {
         // const formula = options.formula;
         const resetTable = !!options.resetTable; // true;
         const normalizeTable = !!options.normalizeTable; // false;
@@ -675,11 +651,11 @@ export default class ItemPilesHelpers {
                     `'itemTmp instanceof RollTable', It shouldn't never go here something go wrong with the code please contact the brt developer`,
                 );
                 rolledItems.push(
-                    ...(await ItemPilesHelpers.rollTable({
-                        tableUuid: itemTmp.uuid,
+                    ...(await ItemPilesHelpers.rollTable(itemTmp, {
+                        // tableUuid: itemTmp.uuid,
                         resetTable: resetTable,
                         normalizeTable: normalizeTable,
-                        displayChat: displayChat,
+                        displayChat: displayChat!,
                     })),
                 );
             } else {
@@ -693,7 +669,7 @@ export default class ItemPilesHelpers {
             // END MOD 4535992
         }
 
-        const items = [];
+        const items: ItemPiles.ItemAndQuantity[] = [];
         rolledItems.forEach((newItem) => {
             // MOD 4535992
             const existingItem = ItemPilesHelpers.findSimilarItem(items, newItem);
@@ -703,8 +679,8 @@ export default class ItemPilesHelpers {
             } else {
                 foundry.utils.setProperty(
                     newItem,
-                    ItemPilesHelpers.FLAGS.ITEM,
-                    foundry.utils.getProperty(newItem.item, ItemPilesHelpers.FLAGS.ITEM),
+                    game.itempiles.flags.ITEM,
+                    foundry.utils.getProperty(newItem.item, game.itempiles.flags.ITEM),
                 );
                 if (
                     game.itempiles.API.QUANTITY_FOR_PRICE_ATTRIBUTE &&
@@ -717,7 +693,7 @@ export default class ItemPilesHelpers {
                     );
                 }
                 if (customCategory) {
-                    foundry.utils.setProperty(newItem, ItemPilesHelpers.FLAGS.CUSTOM_CATEGORY, customCategory);
+                    foundry.utils.setProperty(newItem, game.itempiles.flags.CUSTOM_CATEGORY, customCategory);
                 }
                 items.push({
                     ...newItem,
@@ -740,7 +716,7 @@ export default class ItemPilesHelpers {
      * @param {Item/Object} item
      * @returns {number}
      */
-    static getItemQuantity(item) {
+    static getItemQuantity(item: BRT.ItemLike) {
         const itemData = item instanceof Item ? item.toObject() : item;
         return Number(foundry.utils.getProperty(itemData, game.itempiles.API.ITEM_QUANTITY_ATTRIBUTE) ?? 0);
     }
@@ -751,7 +727,7 @@ export default class ItemPilesHelpers {
      * @param {Item/Object} item
      * @returns {Boolean}
      */
-    static hasItemQuantity(item) {
+    static hasItemQuantity(item: BRT.ItemLike) {
         const itemData = item instanceof Item ? item.toObject() : item;
         return foundry.utils.hasProperty(itemData, game.itempiles.API.ITEM_QUANTITY_ATTRIBUTE);
     }
@@ -764,7 +740,7 @@ export default class ItemPilesHelpers {
      * @param {Boolean} requiresExistingQuantity
      * @returns {Object}
      */
-    static setItemQuantity(item, quantity, requiresExistingQuantity = false) {
+    static setItemQuantity(item: BRT.ItemLike, quantity: number, requiresExistingQuantity = false) {
         const itemData = item instanceof Item ? item.toObject() : item;
         // if (!requiresExistingQuantity || ItemPilesHelpers.getItemTypesThatCanStack().has(itemData.type) || ItemPilesHelpers.hasItemQuantity(itemData)) {
         if (!requiresExistingQuantity || ItemPilesHelpers.hasItemQuantity(itemData)) {
@@ -779,7 +755,7 @@ export default class ItemPilesHelpers {
      * @param {Item/Object} item
      * @returns {number}
      */
-    static getItemCost(item) {
+    static getItemCost(item: BRT.ItemLike) {
         const itemData = item instanceof Item ? item.toObject() : item;
         return foundry.utils.getProperty(itemData, game.itempiles.API.ITEM_PRICE_ATTRIBUTE) ?? 0;
     }
@@ -790,7 +766,7 @@ export default class ItemPilesHelpers {
      * @param {Item/Object} item
      * @returns {Boolean}
      */
-    static hasItemCost(item) {
+    static hasItemCost(item: BRT.ItemLike) {
         const itemData = item instanceof Item ? item.toObject() : item;
         return foundry.utils.hasProperty(itemData, game.itempiles.API.ITEM_PRICE_ATTRIBUTE);
     }
@@ -803,7 +779,7 @@ export default class ItemPilesHelpers {
      * @param {Boolean} requiresExistingCost
      * @returns {Object}
      */
-    static setItemCost(item, cost, requiresExistingCost = false) {
+    static setItemCost(item: BRT.ItemLike, cost: number, requiresExistingCost = false) {
         const itemData = item instanceof Item ? item.toObject() : item;
         if (!requiresExistingCost || ItemPilesHelpers.hasItemCost(itemData)) {
             foundry.utils.setProperty(itemData, game.itempiles.API.ITEM_PRICE_ATTRIBUTE, cost);
@@ -820,7 +796,11 @@ export default class ItemPilesHelpers {
      * @param {boolean} returnOne
      * @returns {*}
      */
-    static findSimilarItem(itemsToSearch, itemToFind, { returnOne = true } = {}) {
+    static findSimilarItem(
+        itemsToSearch: (Item | ItemPiles.ItemAndQuantity)[],
+        itemToFind: Item | ItemPiles.ItemAndQuantity,
+        { returnOne = true } = {},
+    ): Item | undefined {
         return game.itempiles.API.findSimilarItem(itemsToSearch, itemToFind, {
             returnOne: returnOne,
         });
@@ -829,8 +809,8 @@ export default class ItemPilesHelpers {
     // ==============================
     // ADDITIONAL HELPER
     // =============================
-
-    static stackTableResults(rolledResult) {
+    // TODO: Correct typing when BetterTableResult is made
+    static stackTableResults(rolledResult: Item[]) {
         const resultsStacked = [];
         rolledResult.forEach((newResult) => {
             let isResultHidden =
@@ -879,7 +859,7 @@ export default class ItemPilesHelpers {
      * @returns {Promise<string[]>} The uuids of the targets after they were turned into item piles
      */
     static async convertTokensToItemPiles(
-        tokensTarget,
+        tokensTarget: Array<Pick<typeof foundry.documents, "BaseToken" | "TokenDocument">>,
         options = {
             applyDefaultLight: false,
             untouchedImage: "",

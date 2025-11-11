@@ -180,7 +180,7 @@ const API = {
      * @param {String} compendium ID of the compendium to roll
      * @returns {Promise<{flavor: string; sound: string; user: object; content: object;} | undefined}
      */
-    async rollCompendiumAsRolltable(compendium = null, hideChatMessage) {
+    async rollCompendiumAsRolltable(compendium: string | null = null, hideChatMessage?: boolean) {
         if (!compendium) {
             Logger.warn(`rollCompendiumAsRolltable | No reference to a compendium is been passed`, true);
             return;
@@ -492,7 +492,7 @@ const API = {
     /* NEW API INTEGRATION */
     /* ======================================================== */
 
-    async compendiumToRollTableWithDialog(compendiumName = null, { weightPredicate = null } = {}) {
+    async compendiumToRollTableWithDialog(compendiumName: string | null = null, { weightPredicate = null } = {}) {
         if (!compendiumName) {
             Logger.warn(`compendiumToRollTableWithDialog | No reference to a compendiumName is been passed`, true);
             return;
@@ -556,7 +556,11 @@ const API = {
         return obj;
     },
 
-    async addRollTableItemsToActor(inAttributes) {
+    async addRollTableItemsToActor(inAttributes: {
+        actor: Actor;
+        table: RollTable | string;
+        options: { rollsAmount?: number; timesToRoll?: string };
+    }) {
         // if (!Array.isArray(inAttributes)) {
         //   throw Logger.error("rollCompendiumAsRollTable | inAttributes must be of type array");
         // }

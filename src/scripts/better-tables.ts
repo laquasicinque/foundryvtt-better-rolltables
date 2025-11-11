@@ -271,13 +271,13 @@ export class BetterTables {
             const pack = item.pack || game.collections.get(item.collectionName)?.documentName || "";
             const packPart = pack !== "" ? `data-pack="${pack}"` : "";
             const icon = BRTUtils.getIconByEntityType(entity);
-            return `<a class="content-link" 
-                draggable="true" 
-                ${packPart} 
-                data-entity="${entity}" 
+            return `<a class="content-link"
+                draggable="true"
+                ${packPart}
+                data-entity="${entity}"
                 data-link=""
                 data-type="${entity}"
-                data-id="${id}" 
+                data-id="${id}"
                 data-uuid="${uuid}">
                 <i class="fas ${icon}"></i>${text}</a>`;
         }
@@ -294,13 +294,16 @@ export class BetterTables {
      * @param {HTMLElement} html
      * @param {Array} options
      */
-    static async enhanceCompendiumContextMenu(html, options) {
+    static async enhanceCompendiumContextMenu(
+        html: HTMLElement,
+        options: { name: string; icon: string; callback: (li: HTMLLIElement) => void }[],
+    ) {
         if (game.user.isGM) {
             options.push({
                 name: Logger.i18n(`${CONSTANTS.MODULE_ID}.api.msg.generateRolltableFromCompendium`),
                 icon: '<i class="fas fa-th-list"></i>',
                 callback: (li) => {
-                    API.createRolltableFromCompendium(li.data("pack"));
+                    API.createRolltableFromCompendium(li.dataset.pack);
                 },
             });
 
@@ -308,7 +311,7 @@ export class BetterTables {
                 name: Logger.i18n(`${CONSTANTS.MODULE_ID}.api.msg.generateRolltableFromCompendiumWithFilters`),
                 icon: '<i class="fa-solid fa-arrows-split-up-and-left"></i>',
                 callback: (li) => {
-                    API.compendiumToRollTableWithDialog(li.data("pack"));
+                    API.compendiumToRollTableWithDialog(li.dataset.pack);
                 },
             });
 
@@ -317,7 +320,7 @@ export class BetterTables {
                     name: Logger.i18n(`${CONSTANTS.MODULE_ID}.api.msg.rollCompendiumAsRolltable`),
                     icon: '<i class="fa-solid fa-dice"></i>',
                     callback: (li) => {
-                        API.rollCompendiumAsRolltable(li.data("pack"));
+                        API.rollCompendiumAsRolltable(li.dataset.pack);
                     },
                 });
             }
@@ -329,13 +332,16 @@ export class BetterTables {
      * @param {HTMLElement} html
      * @param {Array} options
      */
-    static async enhanceRolltableContextMenu(html, options) {
+    static async enhanceRolltableContextMenu(
+        html: HTMLElement,
+        options: { name: string; icon: string; callback: (li: HTMLLIElement) => void }[],
+    ) {
         if (game.user.isGM && game.settings.get(CONSTANTS.MODULE_ID, CONSTANTS.ADD_ROLL_IN_ROLLTABLE_CONTEXTMENU)) {
             options.unshift({
                 name: "Roll table (BRT)",
                 icon: '<i class="fa-solid fa-dice"></i>',
                 callback: (li) => {
-                    BetterTables.menuCallBackRollTable(li.data("documentId"));
+                    BetterTables.menuCallBackRollTable(li.dataset.documentId);
                 },
             });
         }
@@ -345,7 +351,7 @@ export class BetterTables {
      *
      * @param {String} rolltableId ID of the rolltable to roll
      */
-    static async menuCallBackRollTable(rolltableId) {
+    static async menuCallBackRollTable(rolltableId: string) {
         const rolltable = getRollTableSync(rolltableId);
         await API.betterTableRoll(rolltable);
     }
@@ -353,14 +359,14 @@ export class BetterTables {
     /**
      * Create card content from compendium content
      *
-     * @param {String} compendium compendium name
+     * @param {String} compendiumName compendium name
      *
      * @returns {Promise<{flavor: string, sound: string, user: *, content: *}>}
      *
      * @deprecated use api.rollCompendiumAsRolltable instead
      */
-    static async rollCompendiumAsRolltable(compendium) {
-        API.rollCompendiumAsRolltable(compendium);
+    static async rollCompendiumAsRolltable(compendiumName: string) {
+        API.rollCompendiumAsRolltable(compendiumName);
     }
 
     static async _renderMessage(message) {

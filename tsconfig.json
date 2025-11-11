@@ -5,7 +5,7 @@
   "compilerOptions": {
     "module": "esnext",
     "target": "esnext",
-    "types": ["fvtt-types", "dnd5e/dnd5e/dnd5e.d.mts", "svelte"],
+    "types": ["fvtt-types", "dnd5e/dnd5e/dnd5e.d.mts", "svelte", "item-piles"],
     "sourceMap": true,
     "declaration": true,
     "declarationMap": true,

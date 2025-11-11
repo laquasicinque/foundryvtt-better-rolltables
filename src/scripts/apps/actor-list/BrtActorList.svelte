@@ -6,21 +6,25 @@
     import DragDropBox from "../../../components/DrapDropBox.svelte";
     import Logger from "../../lib/Logger.js";
     import { BRTUtils } from "../../core/utils.js";
-    import { getCompendiumCollection, getRollTable } from "../../lib/getters.js";
+    import { assertsRollTable, getCompendiumCollection, getRollTable, getRollTableSync } from "../../lib/getters.js";
+    import API from "../../API.ts";
+    import ItemPilesHelpers from "../../lib/item-piles-helpers.js";
+    import { findActorRollTables } from "./findActorRolltables.ts";
 
     type Props = {
         rollTableList: BRT.RollTableListExtended[];
         currencies: string;
         brtTypes: string[];
-        actor: foundry.documents.Actor.Implementation
+        actor: foundry.documents.Actor.Implementation;
     };
     let { rollTableList = [], currencies = "", brtTypes = [], actor }: Props = $props();
 
-    let data = {
-        [CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES]: "",
-        [CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST]: [],
-    } as FlagConfig["Actor"]["better-rolltables"];
+    let data = $state({
+        [CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES]: currencies,
+        [CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST]: foundry.utils.deepClone(rollTableList),
+    });
 
+    // is this good UX?
     $effect(() => {
         data[CONSTANTS.FLAGS.ACTOR_LIST.CURRENCIES] = currencies;
         data[CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST] = foundry.utils.deepClone(rollTableList);
@@ -32,47 +36,75 @@
             action: "submit",
             icon: "fas fa-save",
             label: localize("better-rolltables.label.SaveList"),
+            callback: (e: MouseEvent) => {},
         },
         {
             type: "button",
             action: "grant",
             icon: "fas fa-bullseye",
             label: localize("better-rolltables.label.GrantToTarget"),
+            callback: (e: MouseEvent) => {
+                e.preventDefault();
+                grantLoot();
+            },
         },
         {
             type: "button",
             action: "clear",
             icon: "fas fa-eraser",
             label: localize("better-rolltables.label.Clear"),
+            callback: (e: MouseEvent) => {
+                e.preventDefault();
+                clear();
+            },
         },
         {
             type: "button",
             action: "populate",
             icon: "fas fa-person-walking-arrow-loop-left",
             label: localize("better-rolltables.label.Populate"),
+            callback: async (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+                e.preventDefault();
+                const el = e.currentTarget;
+                el.disabled = true;
+                await populate();
+                el.disabled = false;
+            },
         },
         {
             type: "button",
             action: "clearandpopulate",
             icon: "fas fa-person-arrow-up-from-line",
             label: localize("better-rolltables.label.ClearAndPopulate"),
+            callback: async (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+                e.preventDefault();
+                const el = e.currentTarget;
+
+                el.disabled = true;
+                clear();
+                await populate();
+
+                el.disabled = false;
+            },
         },
     ] as const;
 
+    let localRollableTablesList = $derived(data["brt-actor-list-roll-table-list"]);
+    let localCurrencies = $derived(data["brt-actor-list-currencies"]);
+
     const onDrop = async (e: DragEvent) => {
-        const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(e) as { uuid: string, type: string, collection: string};
+        const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(e) as {
+            uuid: string;
+            type: string;
+            collection: string;
+        };
 
-        const rollTables = await validateDrops(data)
-        if (!rollTables) return
+        const rollTables = await validateDrops(data);
+        if (!rollTables) return;
 
-        for (const rollTable of rollTables) {
-            updateQuantity(rollTable.uuid,
-                     BRTUtils.retrieveBRTRollAmount(rollTable) || "1",
-                BRTUtils.retrieveBRTType(rollTable),
-            )
-        }
+        updateQuantity(rollTables);
 
-                Logger.info(
+        Logger.info(
             localize(`${CONSTANTS.MODULE_ID}.label.WarningAddedRollTables`, {
                 amount: rollTables.length.toString(),
                 name: actor.name,
@@ -81,22 +113,16 @@
         );
     };
 
-    function updateQuantity (uuid: string, quantity: string | null = null, brtType: string | null = null) {
-        const list = actor.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST) ?? []
-        const existing = list.find(e => e.uuid === uuid)
+    function clear() {
+        data["brt-actor-list-currencies"] = "";
+        data["brt-actor-list-roll-table-list"] = [];
+    }
 
-        if (existing) {
-            existing.quantity = quantity || existing.quantity
-            existing.brtType = brtType || existing.brtType
-        } else {
-            list.push({
-                quantity: quantity || "1",
-                brtType: brtType || "none",
-                uuid
-            })
-        }
+    async function populate() {
+        const rollTables = await findActorRollTables(actor.uuid);
+        if (!rollTables?.size) return;
 
-        actor.setFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.ACTOR_LIST.ROLL_TABLES_LIST, list)
+        updateQuantity(rollTables);
     }
 
     const validateDrops = (data: { uuid: string; type: string; collection: string }) => {
@@ -135,12 +161,13 @@
     };
 
     const dropPack = async (data: { collection: string; type: string }): Promise<RollTable[] | false> => {
-        const pack = await getCompendiumCollection(data.collection);
+        const pack = await getCompendiumCollection<"RollTable">(data.collection);
 
         if (pack?.metadata.type !== "RollTable") {
             Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningInvalidDocument`, {}), true);
             return false;
         }
+
 
         const index = await pack.getIndex();
 
@@ -158,6 +185,80 @@
         }
         return rollTables as unknown as RollTable[];
     };
+
+    function deleteRollTable(uuid: string) {
+        data["brt-actor-list-roll-table-list"] = data["brt-actor-list-roll-table-list"].filter((x) => x.uuid !== uuid);
+    }
+
+    function openRollTable(tableId: string) {
+        const table = getRollTableSync(tableId);
+        table?.sheet?.render(true);
+    }
+
+    function updateQuantity(
+        tableResolvables: (BRT.RollTableListExtended | (RollTable & { quantity: string; brtType: string }))[],
+    ) {
+        const newList = new Map(data["brt-actor-list-roll-table-list"].map((x) => [x.uuid, x]));
+
+        for (const tableResolvable of tableResolvables) {
+            const table = assertsRollTable(getRollTableSync(tableResolvable));
+            const quantity = BRTUtils.retrieveBRTRollAmount(table) || "1";
+            const brtType = BRTUtils.retrieveBRTType(table);
+            if (newList.has(table.uuid)) {
+                const existing = newList.get(table.uuid)!;
+                existing.quantity = quantity ?? existing.quantity;
+                existing.brtType = brtType ?? existing.brtType;
+            } else {
+                newList.set(table.uuid, {
+                    uuid: table.uuid,
+                    quantity: quantity || "1",
+                    brtType: brtType || "none",
+                    img: table.img as string,
+                    name: table.name,
+                });
+            }
+        }
+
+        data["brt-actor-list-roll-table-list"] = [...newList.values()];
+    }
+
+    async function grantLoot() {
+        const actor = game.user.targets.first()?.actor;
+
+        if (!actor) {
+            Logger.warn(localize(`${CONSTANTS.MODULE_ID}.label.WarningNoTarget`), true);
+            return;
+        }
+
+        const rollTableArray = await Promise.all(
+            data["brt-actor-list-roll-table-list"].map(async ({ quantity, brtType, uuid }) => {
+                const rollTable = (await getRollTable(uuid))!;
+                return {
+                    quantity,
+                    brtType,
+                    uuid,
+                    rollTable,
+                };
+            }),
+        );
+
+        Hooks.callAll(`${CONSTANTS.MODULE_ID}.preGrantRollTables`, actor, rollTableArray);
+
+        for (const table of rollTableArray) {
+            await API.addRollTableItemsToActor({
+                table: table.uuid,
+                actor,
+                options: {
+                    rollsAmount: table.quantity,
+                    rollAsTableType: table.brtType,
+                },
+            });
+        }
+
+        await ItemPilesHelpers.addCurrencies(actor, data["brt-actor-list-currencies"]);
+
+        Hooks.callAll(`${CONSTANTS.MODULE_ID}.grantRollTables`, actor, rollTableArray);
+    }
 </script>
 
 <DragDropBox {onDrop}></DragDropBox>
@@ -167,7 +268,7 @@
         type="text"
         data-currencies="currencies"
         name="flags.better-rolltables.brt-actor-list-currencies"
-        bind:value={currencies}
+        bind:value={localCurrencies}
     />
 </FormGroup>
 
@@ -181,7 +282,7 @@
         </tr></thead
     >
     <tbody class="scrollable">
-        {#each rollTableList as result, i (result.uuid)}
+        {#each localRollableTablesList as result, i (result.uuid)}
             <tr class="flexrow">
                 <td style="flex: 0 1 80px">
                     <input
@@ -210,7 +311,7 @@
                 </td>
                 <td class="flexrow">
                     <img class="noflex" src={result.img} width="32" height="32" loading="lazy" alt={result.name} />
-                    <a href="javascript:void" data-action="render" onclick={handleClick} class="link-button">
+                    <a data-action="render" onclick={() => openRollTable(result.uuid)} class="link-button">
                         {result.name}
                     </a>
                 </td>
@@ -219,7 +320,7 @@
                         style="flex: 0 1 auto; aspect-ratio: 1;"
                         type="button"
                         data-action="delete"
-                        onclick={handleClick}
+                        onclick={() => deleteRollTable(result.uuid)}
                         class="delete-button"
                     >
                         <i class="fa-solid fa-trash"></i>

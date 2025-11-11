@@ -7,7 +7,7 @@ export class RollFromCompendiumAsRollTableHelpers {
      *
      * @param {String} compendium ID of the compendium to roll
      */
-    static async rollCompendiumAsRollTable(compendium = null, hideChatMessage) {
+    static async rollCompendiumAsRollTable(compendium: string | null = null, hideChatMessage?: boolean) {
         if (!game.user.isGM) {
             Logger.warn(`Only gm can roll directly from compendium`, true);
             return;

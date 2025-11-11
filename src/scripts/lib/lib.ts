@@ -19,27 +19,32 @@ import Logger from "./Logger";
  * @param {boolean} [enableAnySuffixMatch=false] Enable Any Suffix Match.
  * @returns {boolean} The regular expression match the string passed.
  */
-export function testWithRegex(stringToCheck, pattern = "", enableExactMatch = false, enableAnySuffixMatch = false) {
+export function testWithRegex(
+    stringToCheck: string,
+    pattern = "",
+    enableExactMatch = false,
+    enableAnySuffixMatch = false,
+) {
     if (!pattern) {
         return false;
     }
+    let stringToCheckTmp = stringToCheck?.toLowerCase()?.trim();
+    let patternTmp = pattern?.toLowerCase()?.trim();
     if (enableExactMatch) {
-        let t2 = stringToCheck?.toLowerCase()?.trim() === pattern?.toLowerCase()?.trim();
+        let t2 = stringToCheckTmp === patternTmp;
         if (t2) {
             Logger.debug(`testWithRegex | Regex found with enableExactMatch ${stringToCheck} === ${pattern}`, false);
         }
         return t2;
     }
 
-    let stringToCheckTmp = stringToCheck?.toLowerCase()?.trim();
-    let patternTmp = pattern?.toLowerCase()?.trim();
     if (enableAnySuffixMatch && !patternTmp.endsWith(`(.*?)`)) {
-        patternTmp = `^${patternTmp}(.*?)$`;
+        patternTmp = `^(?:${patternTmp}).*$`;
     } else {
-        patternTmp = `^${patternTmp}$`;
+        patternTmp = `^(?:${patternTmp})$`;
     }
     try {
-        let t1 = new RegExp(patternTmp).test(stringToCheckTmp); // stringToCheck.match(patternTmp);
+        let t1 = new RegExp(patternTmp, "i").test(stringToCheckTmp); // stringToCheck.match(patternTmp);
         if (t1) {
             Logger.debug(`testWithRegex | Regex found ${stringToCheck} <=> ${pattern}`, false);
         }
@@ -53,34 +58,37 @@ export function testWithRegex(stringToCheck, pattern = "", enableExactMatch = fa
 /**
  *
  * @param {string} stringToCheck
- * @param {RollTable} document
+ * @param {RollTable} table
  * @param {Object} options
  * @param {boolean} [options.enableExactMatch=false] Enable Exact Match.
  * @param {boolean} [options.enableAnySuffixMatch=false] Enable Any Suffix Match.
  * @param {boolean} [options.forceCheckOnNameIfNotFoundedMatch=false] Enable Any Suffix Match.
  * @returns {boolean} The regular expression match the string passed.
  */
-export function testRegexTable(stringToCheck, document, options) {
-    const enableExactMatch = options.enableExactMatch;
-    const enableAnySuffixMatch = options.enableAnySuffixMatch;
-    const forceCheckOnNameIfNotFoundedMatch = options.forceCheckOnNameIfNotFoundedMatch;
+export function testRegexTable(
+    stringToCheck: string,
+    table: RollTable,
+    options: {
+        enableExactMatch?: boolean;
+        enableAnySuffixMatch?: boolean;
+        forceCheckOnNameIfNotFoundedMatch?: boolean;
+    },
+) {
+    const enableExactMatch = options.enableExactMatch ?? false;
+    const enableAnySuffixMatch = options.enableAnySuffixMatch ?? false;
+    const forceCheckOnNameIfNotFoundedMatch = options.forceCheckOnNameIfNotFoundedMatch ?? false;
 
-    let brtSourceReference =
-        foundry.utils.getProperty(document, `flags.better-rolltables.brt-source-value`)?.trim() || "";
-    brtSourceReference = brtSourceReference.replaceAll("Loot | ", "");
-    brtSourceReference = brtSourceReference.replaceAll("Harvester | ", "");
-    brtSourceReference = brtSourceReference.replaceAll("Better ", "");
-    brtSourceReference = brtSourceReference.replaceAll("RollTable", "");
+    let brtSourceReference = table.getFlag(CONSTANTS.MODULE_ID, "brt-source-value")?.trim() ?? "";
+    brtSourceReference = brtSourceReference.replaceAll(/(?:Loot|Harvester)\s*\||Better\s+|RollTable/g, "");
 
     let isFound = testWithRegex(stringToCheck, brtSourceReference, enableExactMatch, enableAnySuffixMatch);
 
     if (!isFound && forceCheckOnNameIfNotFoundedMatch) {
-        let standardSourceReference = foundry.utils.getProperty(document, `name`)?.trim() || "";
-        standardSourceReference = standardSourceReference.replaceAll("Loot | ", "");
-        standardSourceReference = standardSourceReference.replaceAll("Harvester | ", "");
-        standardSourceReference = standardSourceReference.replaceAll("Better ", "");
-        standardSourceReference = standardSourceReference.replaceAll("RollTable", "");
-
+        let standardSourceReference = table.name ?? "";
+        standardSourceReference = standardSourceReference.replaceAll(
+            /(?:Loot|Harvester)\s*\||Better\s+|RollTable/g,
+            "",
+        );
         isFound = testWithRegex(
             stringToCheck,
             standardSourceReference,
@@ -92,7 +100,7 @@ export function testRegexTable(stringToCheck, document, options) {
     return isFound;
 }
 
-export function isEmptyObject(obj) {
+export function isEmptyObject(obj: unknown) {
     // because Object.keys(new Date()).length === 0;
     // we have to do some additional check
     if (obj === null || obj === undefined) {
@@ -113,15 +121,15 @@ export function isEmptyObject(obj) {
     return false;
 }
 
-export function isRealNumber(inNumber) {
-    return !isNaN(inNumber) && typeof inNumber === "number" && isFinite(inNumber);
+export function isRealNumber(inNumber: unknown): inNumber is number {
+    return typeof inNumber === "number" && !isNaN(inNumber) && isFinite(inNumber);
 }
 
-export function isRealBoolean(inBoolean) {
-    return String(inBoolean) === "true" || String(inBoolean) === "false";
+export function isRealBoolean(inBoolean: unknown) {
+    return inBoolean === true || inBoolean === false;
 }
 
-export function isRealBooleanOrElseNull(inBoolean) {
+export function isRealBooleanOrElseNull(inBoolean: unknown) {
     return isRealBoolean(inBoolean) ? inBoolean : null;
 }
 
@@ -137,19 +145,17 @@ export function getSubstring(string, char1, char2) {
  * @param {string|Array|any} obj - The object to be parsed as an array.
  * @returns {Array} - The parsed array.
  */
-export function parseAsArray(obj) {
+export function parseAsArray(obj: unknown): string[] {
     if (!obj) {
         return [];
     }
-    let arr = [];
-    if (typeof obj === "string" || obj instanceof String) {
-        arr = obj.split(",");
-    } else if (obj.constructor === Array) {
-        arr = obj;
+    if (typeof obj === "string") {
+        return obj.split(",");
+    } else if (Array.isArray(obj)) {
+        return obj;
     } else {
-        arr = [obj];
+        return [String(obj) as string];
     }
-    return arr;
 }
 
 /**
@@ -157,7 +163,7 @@ export function parseAsArray(obj) {
  * @param {String} mode the mode found by the pattern
  * @returns the corresponding value from `CONST.DICE_ROLL_MODES`
  */
-export function getRollMode(mode) {
+export function getRollMode(mode: string | undefined): foundry.CONST.DICE_ROLL_MODES | "roll" | undefined {
     switch (mode) {
         case "r":
         case "roll": {

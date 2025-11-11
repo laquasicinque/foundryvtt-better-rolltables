@@ -2,23 +2,19 @@
     import { getContext } from "svelte";
     import type { AnyFunction } from "../../types";
     import { preventDefault } from "svelte/legacy";
+    import { getSheetFns } from "../libs/reactiveSheet.svelte";
+    import { derived } from "svelte/store";
 
     type Props = {
-        table: foundry.documents.collections.RollTables.Implementation;
+        table: RollTable;
         sheet: foundry.applications.api.ApplicationV2 & { mode: "view" | "edit" };
     };
 
     let { table, sheet: sheetRaw }: Props = $props();
 
-    const { pubs, subs } = getContext<{
-        subs: <Fn extends AnyFunction>(fn: Fn) => Fn;
-        /**
-         * triggers/publishes version changes
-         */
-        pubs: <Fn extends AnyFunction>(fn: Fn) => Fn;
-    }>("pubsub");
+    const { pubs, subs } = getSheetFns(sheetRaw)
 
-
+    const sheet = $derived.by(subs(() => sheetRaw))
 
 
     const toggleEdit = pubs(async (e) => {
@@ -26,11 +22,11 @@
         sheet.mode = sheet.mode === "view" ? "edit" : "view";
     });
 
-    const toggleResult = pubs(async (result: any) => {
+    const toggleResult = pubs(async (result: TableResult) => {
         await result.update({ drawn: !result.drawn });
     });
 
-    const drawResult = pubs(async (result: any) => {
+    const drawResult = pubs(async (result: TableResult) => {
         await table.draw({ results: [result] });
     });
 

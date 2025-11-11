@@ -12,6 +12,14 @@ declare module "fvtt-types/configuration" {
     namespace Hooks {
         interface HookConfig {
             "socketlib.ready": () => void;
+            "better-rolltables.preGrantRollTables": (
+                target: Actor,
+                rollTables: (BRT.RollTableList & { rollTable: RollTable })[],
+            ) => void;
+            "better-rolltables.grantRollTables": (
+                target: Actor,
+                rollTables: (BRT.RollTableList & { rollTable: RollTable })[],
+            ) => void;
         }
     }
 
@@ -36,49 +44,49 @@ declare module "fvtt-types/configuration" {
         "better-rolltables.debug": boolean;
     }
 
-    interface FlagConfig {
-        RollTable: {
-            "better-rolltables": {
-                // TODO
-                // "brt-result-custom-price": unknown,
-                // "brt-result-original-price": unknown,
-                "brt-dc-value": unknown;
-                "brt-distinct-result-keep-rolling": unknown;
-                "brt-distinct-result": unknown;
-                "brt-hidden-table": unknown;
-                "brt-percentage-high-value": unknown;
-                "brt-percentage-low-value": unknown;
-                "brt-result-custom-icon": unknown;
-                "brt-result-custom-name": unknown;
-                "brt-result-custom-quantity": unknown;
-                "brt-result-dynamic-dc-value": unknown;
-                "brt-result-journal-page-uuid": unknown;
-                "brt-result-original-icon": unknown;
-                "brt-result-original-name": unknown;
-                "brt-result-original-quantity": unknown;
-                "brt-result-uuid": unknown;
-                "brt-show-hidden-result-on-chat": unknown;
-                "brt-skill-value": unknown;
-                "brt-source-value": unknown;
-                "brt-use-dynamic-dc": unknown;
-                "brt-use-percentage": unknown;
-                "loot-actor-name": string;
-                "loot-amount-key": string;
-                "loot.currency": unknown;
-                "loot.shared": unknown;
-                "table-currency-string": string;
-                "table-type": string;
-                better: unknown;
-                harvest: unknown;
-                loot: unknown;
+    // interface FlagConfig {
+    //     RollTable: {
+    //         "better-rolltables": {
+    //             // TODO
+    //             // "brt-result-custom-price": unknown,
+    //             // "brt-result-original-price": unknown,
+    //             "brt-dc-value": unknown;
+    //             "brt-distinct-result-keep-rolling": unknown;
+    //             "brt-distinct-result": unknown;
+    //             "brt-hidden-table": unknown;
+    //             "brt-percentage-high-value": unknown;
+    //             "brt-percentage-low-value": unknown;
+    //             "brt-result-custom-icon": unknown;
+    //             "brt-result-custom-name": unknown;
+    //             "brt-result-custom-quantity": unknown;
+    //             "brt-result-dynamic-dc-value": unknown;
+    //             "brt-result-journal-page-uuid": unknown;
+    //             "brt-result-original-icon": unknown;
+    //             "brt-result-original-name": unknown;
+    //             "brt-result-original-quantity": unknown;
+    //             "brt-result-uuid": unknown;
+    //             "brt-show-hidden-result-on-chat": unknown;
+    //             "brt-skill-value": unknown;
+    //             "brt-source-value": unknown;
+    //             "brt-use-dynamic-dc": unknown;
+    //             "brt-use-percentage": unknown;
+    //             "loot-actor-name": string;
+    //             "loot-amount-key": string;
+    //             "loot.currency": unknown;
+    //             "loot.shared": unknown;
+    //             "table-currency-string": string;
+    //             "table-type": string;
+    //             better: unknown;
+    //             harvest: unknown;
+    //             loot: unknown;
 
-                // /** @deprecated used on the old html view */
-                // "brt-result-formula": unknown,
-                /** @deprecated it should be replaced in favor of GENERIC_RESULT_CUSTOM_QUANTITY */
-                "brt-result-formula.formula": unknown;
-            };
-        };
-    }
+    //             // /** @deprecated used on the old html view */
+    //             // "brt-result-formula": unknown,
+    //             /** @deprecated it should be replaced in favor of GENERIC_RESULT_CUSTOM_QUANTITY */
+    //             "brt-result-formula.formula": unknown;
+    //         };
+    //     };
+    // }
     interface RequiredModules {
         "better-rolltables": true;
         "autocomplete-inline-properties": true;
@@ -101,7 +109,36 @@ declare module "fvtt-types/configuration" {
             };
         };
         RollTable: {
-            "better-rolltables": {};
+            "better-rolltables": {
+                "brt-dc-value": number;
+                "brt-skill-value": string;
+                "table-type": BRT.Type;
+                "brt-source-value": string;
+                "loot-amount-key": string;
+                "brt-hidden-table": boolean;
+                "brt-distinct-result": boolean;
+                "brt-distinct-result-keep-rolling": boolean;
+                "brt-use-percentage": boolean;
+                "brt-use-dynamic-dc": boolean;
+                "table-currency-string": string;
+            };
+        };
+        ChatMessage: {
+            "better-rolltables": {
+                "brt-hidden-table": boolean;
+            };
+        };
+        TableResult: {
+            "better-rolltables": {
+                "brt-result-uuid": string;
+                "brt-result-original-name": string;
+                "brt-result-custom-name": string;
+                "brt-result-original-icon": string;
+                "brt-result-custom-icon": string;
+                "brt-result-original-quantity": string;
+                "brt-result-custom-quantity": string;
+                "brt-result-formula.formula": string;
+            };
         };
     }
 }

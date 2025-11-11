@@ -6,97 +6,44 @@ import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
 import { getCompendiumCollection } from "../../lib/getters.ts";
 
 export class BRTBetterHelpers {
-    /**
-     * when dropping a link entity on a rolltable if the drop is a tableResult, we assign the dropped entity to that result table.
-     * If the drop happens in another part of the tableview we create a new table result
-     * @param {event} event
-     * @param {RollTable} table the rolltable the event is called on
-     */
-    static async dropEventOnTable(event, table) {
-        // Logger.log("EVENT ", event);
+    static async tryRoll(rollFormula: string | null | undefined, defaultValue = 1) {
         try {
-            JSON.parse(event.dataTransfer.getData("text/plain"));
-        } catch (err) {
-            Logger.error(`no entity dropped`, false, err);
-            return;
-        }
-
-        const targetName = event.target.name;
-
-        let resultIndex = -1;
-        /** dropping on a table result line the target will be results.2.type, results.2.collection, results.2.text */
-        const isString = targetName && typeof targetName.startsWith === "function";
-
-        /** brt.x.formula is the input text field added by brt to have 1 formula added per table row */
-        if (isString && (targetName.startsWith("results.") || targetName.startsWith("brt."))) {
-            const splitString = targetName.split(".");
-            if (splitString.length > 1) {
-                resultIndex = Number(splitString[1]);
-            }
-        }
-
-        const resultTableData = {};
-        if (resultIndex >= 0) {
-            resultTableData._id = table.results[resultIndex]._id;
-        }
-
-        if (resultTableData._id) {
-            table.updateEmbeddedDocuments("TableResult", [resultTableData]);
-        } else {
-            /** create a new embedded entity if we dropped the entity on the sheet but not on a specific result */
-            const lastTableResult = table.results[table.results.length - 1];
-            if (lastTableResult) {
-                const rangeLenght = lastTableResult.range[1] - lastTableResult.range[0];
-                resultTableData.weight = lastTableResult.weight;
-                resultTableData.range = [lastTableResult.range[1], lastTableResult.range[1] + rangeLenght];
-            } else {
-                resultTableData.weight = 1;
-                resultTableData.range = [1, 1];
-            }
-            table.createEmbeddedDocuments("TableResult", [resultTableData]);
-        }
-    }
-
-    static async tryRoll(rollFormula, defaultValue = 1) {
-        try {
-            const qtFormula = String(rollFormula);
-            if (qtFormula == null || qtFormula === "" || qtFormula === "1") {
+            if (rollFormula == null || rollFormula?.trim() === "" || rollFormula === "1") {
                 return 1;
             } else {
                 try {
-                    const qt = (await new Roll(qtFormula).roll()).total || defaultValue;
-                    return qt;
+                    const result = (await new Roll(rollFormula).roll()).total || defaultValue;
+                    return result;
                 } catch (e) {
-                    Logger.debug(e.message, false, e);
-                    const qtRoll = Roll.create(qtFormula);
-                    const qt = (await qtRoll.evaluate()).total || defaultValue;
-                    return qt;
+                    Logger.debug((e as Error).message, false, e);
+                    const roll = Roll.create(rollFormula);
+                    const rest = (await roll.evaluate()).total || defaultValue;
+                    return rest;
                 }
             }
         } catch (e) {
-            Logger.error(e.message, false, e);
+            Logger.error((e as Error).message, false, e);
             return defaultValue;
         }
     }
 
-    static tryRollSync(rollFormula, defaultValue = 1) {
+    static tryRollSync(rollFormula: string | null | undefined, defaultValue = 1) {
         try {
-            const qtFormula = String(rollFormula);
-            if (qtFormula == null || qtFormula === "" || qtFormula === "1") {
+            if (rollFormula == null || rollFormula?.trim() === "" || rollFormula === "1") {
                 return 1;
             } else {
                 try {
-                    const qt = new Roll(qtFormula).evaluateSync().total || defaultValue;
-                    return qt;
+                    const rest = new Roll(rollFormula).evaluateSync().total || defaultValue;
+                    return rest;
                 } catch (e) {
-                    Logger.debug(e.message, false, e);
-                    const qtRoll = Roll.create(qtFormula);
-                    const qt = qtRoll.evaluateSync().total || defaultValue;
-                    return qt;
+                    Logger.debug((e as Error).message, false, e);
+                    const roll = Roll.create(rollFormula);
+                    const rest = roll.evaluateSync().total || defaultValue;
+                    return rest;
                 }
             }
         } catch (e) {
-            Logger.error(e.message, false, e);
+            Logger.error((e as Error).message, false, e);
             return defaultValue;
         }
     }
@@ -106,8 +53,10 @@ export class BRTBetterHelpers {
      * @deprecated maybe to remove they are all use the same flag property ?
      * @returns {Number} how many times to roll on this table
      */
-    static async rollsAmount(table) {
+    static async rollsAmount(table: RollTable) {
         const brtTypeToCheck = BRTUtils.retrieveBRTType(table);
+        switch (brtTypeToCheck) {
+        }
         if (brtTypeToCheck === CONSTANTS.TABLE_TYPE_BETTER) {
             const rollFormula = table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_AMOUNT_KEY);
             return await BRTBetterHelpers.tryRoll(rollFormula);
@@ -123,11 +72,11 @@ export class BRTBetterHelpers {
         }
     }
 
-    static async retrieveDocumentFromResultOnlyUuid(result, throwError) {
+    static async retrieveDocumentFromResultOnlyUuid(result: TableResult, throwError: boolean) {
         return BRTBetterHelpers.retrieveDocumentFromResult(result, throwError, true);
     }
 
-    static async retrieveDocumentFromResult(result, throwError, onlyUuid = false) {
+    static async retrieveDocumentFromResult(result: TableResult, throwError: boolean, onlyUuid = false) {
         let findDocument = null;
         let docUuid = foundry.utils.getProperty(
             result,
@@ -143,11 +92,7 @@ export class BRTBetterHelpers {
         if (!findDocument) {
             if (result.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
                 // Compendium.world.prodottifiniti.Item.cGvOfBMe8XQjL8ra
-                let compendium = await getCompendiumCollection(
-                    result.documentCollection,
-                    true,
-                    false,
-                );
+                let compendium = await getCompendiumCollection(result.documentCollection, true, false);
                 if (!compendium) {
                     if (throwError) {
                         throw Logger.error(`Compendium ${result.documentCollection} was not found`);
@@ -236,7 +181,7 @@ export class BRTBetterHelpers {
         return findDocument;
     }
 
-    static async updateTableResult(resultToUpdate) {
+    static async updateTableResult(resultToUpdate: TableResult) {
         let isUpdate = false;
         // , noFlag = false
         let result = resultToUpdate instanceof TableResult ? resultToUpdate.toObject(false) : resultToUpdate;

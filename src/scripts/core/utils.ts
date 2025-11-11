@@ -4,25 +4,23 @@ import { getRollMode, isRealBoolean, isRealBooleanOrElseNull, isRealNumber, pars
 import SETTINGS from "../constants/settings";
 import Logger from "../lib/Logger";
 import { getRollTable, getCompendiumCollection } from "../lib/getters";
+import type { Prettify } from "it-al";
+import { randomItem } from "../../utils/array";
+import { TableRollOptions } from "../lib/TableRollOptions";
+import type { Values } from "../../types";
 
 export class BRTUtils {
-    static addRollModeToChatData(chatData, rollMode) {
+    static addRollModeToChatData(chatData: ChatMessage.CreateData, rollMode: foundry.CONST.DICE_ROLL_MODES) {
         rollMode = rollMode ?? game.settings.get("core", "rollMode");
-        if (
-            String(
-                foundry.utils.getProperty(chatData, `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HIDDEN_TABLE}`),
-            ) === "true"
-        ) {
+        if (foundry.utils.getProperty(chatData, `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HIDDEN_TABLE}`)) {
             rollMode = "gmroll";
         }
 
         switch (rollMode) {
             case "blindroll":
                 chatData.blind = true;
-            // no break needed, if so please change this comment ?
-
             case "gmroll":
-                chatData.whisper = [game.users.find((u) => u.isGM).id];
+                chatData.whisper = [game.users.find((u) => u.isGM)?.id];
                 break;
             case "selfroll":
                 chatData.whisper = [game.userId];
@@ -37,44 +35,31 @@ export class BRTUtils {
      *
      * @returns {Item}
      */
-    static async findInCompendiumByName(compendiumName, entityName) {
-        const myPack = await getCompendiumCollection(compendiumName, true, false);
+    static async findInCompendiumByName<T extends foundry.documents.collections.CompendiumCollection.DocumentName>(
+        compendiumName: T | foundry.documents.collections.CompendiumCollection<T>,
+        entityName: string,
+    ): Promise<Item | undefined> {
+        const myPack = await getCompendiumCollection(compendiumName);
         const compendium = myPack;
         if (compendium) {
             const entry = compendium.index.getName(entityName);
-            if (entry) {
-                return await compendium.getDocument(entry._id);
-            }
-        } else {
-            switch (compendiumName) {
-                case "RollTable":
-                    return game.tables.getName(entityName);
-                case "Actor":
-                    return game.actors.getName(entityName);
-                case "Item":
-                    return game.items.getName(entityName);
-                case "JournalEntry":
-                    return game.journal.getName(entityName);
-                case "Playlist":
-                    return game.playlists.getName(entityName);
-                case "Scene":
-                    return game.scenes.getName(entityName);
-                case "Macro":
-                    return game.macros.getName(entityName);
-                case "Card":
-                    return game.cards.getName(entityName);
-            }
+            if (entry) return compendium.getDocument(entry._id) as Promise<Item>;
+        } else if (game.collections.has(compendium)) {
+            return game.collections.get(compendium)?.getName(entityName) as unknown as Promise<Item>;
         }
     }
 
-    static async findInCompendiumById(compendiumName, entityId) {
-        const myPack = await getCompendiumCollection(compendiumName, false, false);
-        return await myPack?.getDocument(entityId);
+    static async findInCompendiumById<T extends foundry.documents.collections.CompendiumCollection.DocumentName>(
+        compendiumName: T,
+        entityId: string,
+    ): Promise<foundry.abstract.Document.StoredForName<T>> {
+        const myPack = await getCompendiumCollection(compendiumName);
+        return myPack?.getDocument(entityId) as Promise<foundry.abstract.Document.StoredForName<T>>;
     }
 
-    static separateIdComendiumName(stringWithComendium) {
+    static separateIdComendiumName(stringWithComendium: string) {
         const split = stringWithComendium.split(".");
-        const nameOrId = split.pop().trim();
+        const nameOrId = split.pop()!.trim();
         const compendiumName = split.join(".").trim();
         return {
             nameOrId: nameOrId,
@@ -87,17 +72,12 @@ export class BRTUtils {
      * @param {TableResult} result reference to item
      * @returns {object|boolean} item from compendium
      */
-    static async getItemFromCompendium(result) {
-        let nameEntry = foundry.utils.getProperty(
-            result,
-            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME}`,
-        )
-            ? foundry.utils.getProperty(
-                  result,
-                  `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME}`,
-              )
-            : result.text;
-        return BRTUtils.findInCompendiumByName(result.collection, nameEntry);
+    static async getItemFromCompendium(result: TableResult) {
+        let nameEntry =
+            result.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME) ??
+            result.html ??
+            result.description;
+        return BRTUtils.findInCompendiumByName(result.collection!, nameEntry);
     }
 
     /**
@@ -105,8 +85,10 @@ export class BRTUtils {
      * @param {object} compendium reference to compendium to roll
      * @returns {object} item from compendium
      */
-    static async getRandomItemFromCompendium(compendium) {
-        const myPack = await getCompendiumCollection(compendium, true, false);
+    static async getRandomItemFromCompendium<T extends foundry.documents.collections.CompendiumCollection.DocumentName>(
+        compendium: foundry.documents.collections.CompendiumCollection<T>,
+    ) {
+        const myPack = await getCompendiumCollection(compendium);
         const pack = myPack;
         if (!pack) {
             return;
@@ -116,333 +98,44 @@ export class BRTUtils {
             Logger.warn(`Compendium ${pack.title} is empty.`, true);
             return;
         }
-        const randonIndex = Math.floor(Math.random() * size);
-        const randomItem = pack.index.contents[randonIndex];
-        return pack.getDocument(randomItem._id);
+        const item = randomItem(pack.index.contents);
+        return pack.getDocument(item._id);
     }
 
-    static getIconByEntityType(entityType) {
-        switch (entityType) {
-            case "RollTable":
-                return "fa-th-list";
-            case "Actor":
-                return "fa-user";
-            case "Item":
-                return "fa-suitcase";
-            case "JournalEntry":
-                return "fa-book-open";
-            case "Playlist":
-                return "fa-music";
-            case "Scene":
-                return "fa-map";
-            case "Macro":
-                return "fa-terminal";
-            default:
-                return "";
-        }
+    static getIconByEntityType(entityType: string) {
+        const iconMap = {
+            RollTable: "fa-th-list",
+            Actor: "fa-user",
+            Item: "fa-suitcase",
+            JournalEntry: "fa-book-open",
+            Playlist: "fa-music",
+            Scene: "fa-map",
+            Macro: "fa-terminal",
+        } as const;
+        return iconMap[entityType as keyof typeof iconMap] ?? "";
     }
 
     /**
-     *
-     * @param {RollTable} tableEntity
-     * @param {Object} options
-     * @param {Roll|string} options.roll An optional pre-configured Roll instance which defines the dice roll to use
-     * @param {boolean} options.recursive Allow drawing recursively from inner RollTable results
-     * @param {boolean} options.displayChat Whether to automatically display the results in chat
-     * @param {number} options.rollsAmount
-     * @param {number} options.dc
-     * @param {string} options.skill
-     * @param {boolean} options.isTokenActor
-     * @param {boolean} options.stackSame
-     * @param {string} options.customRoll
-     * @param {number} options.itemLimit
-     * @param {string} options.rollMode
-     * @param {string} options.distinct
-     * @param {string} options.distinctKeepRolling
-     * @param {string} options.rollAsTableType
-     * @returns {Promise<{rollsAmount: number, dc: number, skill: string, isTokenActor: boolean, stackSame: boolean, customRoll: string, itemLimit: number, rollMode: string, distinct: boolean, distinctKeepRolling: string; rollAsTableType:string;}>},
+     * Update and process options for table rolling
      */
-    static async updateOptions(tableEntity, options = {}) {
-        let newOptions = {};
-        if (!options) {
-            options = {};
-        }
-
-        let rollsAmount = undefined;
-        if (options?.rollsAmount) {
-            if (isRealNumber(options?.rollsAmount)) {
-                rollsAmount = options?.rollsAmount;
-            } else {
-                rollsAmount = await BRTBetterHelpers.tryRoll(options?.rollsAmount);
-            }
-        } else {
-            rollsAmount = await BRTBetterHelpers.rollsAmount(tableEntity);
-        }
-
-        newOptions.rollsAmount = rollsAmount;
-
-        let dc =
-            options?.dc ||
-            foundry.utils.getProperty(
-                tableEntity,
-                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY}`,
-            ) ||
-            undefined;
-
-        if (dc) {
-            if (isRealNumber(dc)) {
-                // DO NOTHING
-            } else if (String(dc) === "0") {
-                dc = 0;
-            } else {
-                let dcI = null;
-                try {
-                    dcI = Number(dc);
-                } catch (e) {}
-                if (dcI && isRealNumber(dcI)) {
-                    dc = dcI;
-                } else {
-                    dc = await BRTBetterHelpers.tryRoll(dc);
-                }
-            }
-        }
-        newOptions.dc = dc;
-
-        newOptions.skill =
-            options?.skill ||
-            foundry.utils.getProperty(
-                tableEntity,
-                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_SKILL_VALUE_KEY}`,
-            ) ||
-            undefined;
-
-        newOptions.skills = parseAsArray(newOptions.skill);
-
-        newOptions.isTokenActor = isRealBoolean(options?.isTokenActor)
-            ? String(options?.isTokenActor) === "true"
-                ? true
-                : false
-            : false;
-
-        newOptions.stackSame = isRealBoolean(options?.stackSame)
-            ? String(options?.stackSame) === "true"
-                ? true
-                : false
-            : true;
-
-        let customRole = options?.customRole ? options.customRole : undefined;
-        if (!customRole) {
-            customRole = options?.customRoll ? options.customRoll : undefined;
-        }
-        newOptions.customRoll = customRole;
-
-        newOptions.itemLimit = options?.itemLimit && isRealNumber(options.itemLimit) ? Number(options.itemLimit) : 0;
-
-        let rollMode = options?.rollMode ?? null;
-        if (
-            String(
-                foundry.utils.getProperty(tableEntity, `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HIDDEN_TABLE}`),
-            ) === "true"
-        ) {
-            rollMode = "gmroll";
-        }
-        newOptions.rollMode = getRollMode(rollMode);
-
-        let distinct = isRealBooleanOrElseNull(options?.distinct);
-        if (distinct === null) {
-            distinct = isRealBooleanOrElseNull(
-                foundry.utils.getProperty(
-                    tableEntity,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT}`,
-                ),
-            );
-        }
-        if (distinct === null) {
-            distinct = undefined;
-        }
-
-        newOptions.distinct = isRealBoolean(distinct) ? (String(distinct) === "true" ? true : false) : false;
-
-        let distinctKeepRolling = isRealBooleanOrElseNull(options?.distinctKeepRolling);
-        if (distinctKeepRolling === null) {
-            distinctKeepRolling = isRealBooleanOrElseNull(
-                foundry.utils.getProperty(
-                    tableEntity,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT_KEEP_ROLLING}`,
-                ),
-            );
-        }
-        if (distinctKeepRolling === null) {
-            distinctKeepRolling = undefined;
-        }
-
-        newOptions.distinctKeepRolling = isRealBoolean(distinctKeepRolling)
-            ? String(distinctKeepRolling) === "true"
-                ? true
-                : false
-            : false;
-
-        newOptions.resetTable = isRealBoolean(options?.resetTable)
-            ? String(options?.resetTable) === "true"
-                ? true
-                : false
-            : true;
-
-        newOptions.normalizeTable = isRealBoolean(options?.normalizeTable)
-            ? String(options?.normalizeTable) === "true"
-                ? true
-                : false
-            : false;
-
-        newOptions.displayChat = isRealBoolean(options?.displayChat)
-            ? String(options?.displayChat) === "true"
-                ? true
-                : false
-            : true;
-
-        let usePercentage = isRealBooleanOrElseNull(options?.usePercentage);
-        if (usePercentage === null) {
-            usePercentage = isRealBooleanOrElseNull(
-                foundry.utils.getProperty(
-                    tableEntity,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_USE_PERCENTAGE}`,
-                ),
-            );
-        }
-        if (usePercentage === null) {
-            usePercentage = undefined;
-        }
-
-        newOptions.usePercentage = isRealBoolean(usePercentage)
-            ? String(usePercentage) === "true"
-                ? true
-                : false
-            : false;
-
-        let useDynamicDc = isRealBooleanOrElseNull(options?.useDynamicDc);
-        if (useDynamicDc === null) {
-            useDynamicDc = isRealBooleanOrElseNull(
-                foundry.utils.getProperty(
-                    tableEntity,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC}`,
-                ),
-            );
-        }
-        if (useDynamicDc === null) {
-            useDynamicDc = undefined;
-        }
-
-        newOptions.useDynamicDc = isRealBoolean(useDynamicDc)
-            ? String(useDynamicDc) === "true"
-                ? true
-                : false
-            : false;
-
-        newOptions.recursive = isRealBoolean(options.recursive)
-            ? String(options.recursive) === "true"
-                ? true
-                : false
-            : true;
-        newOptions.roll = options.roll ? String(options.roll) : null;
-
-        let brtTypeToCheck = BRTUtils.retrieveBRTType(tableEntity, options?.rollAsTableType);
-        if (!CONSTANTS.TYPES.includes(brtTypeToCheck)) {
-            brtTypeToCheck = null;
-        }
-        if (brtTypeToCheck === "none") {
-            brtTypeToCheck = null;
-        }
-        newOptions.rollAsTableType = brtTypeToCheck;
-
-        newOptions.rollAsTableTypeAllTheTables = isRealBoolean(options.rollAsTableTypeAllTheTables)
-            ? String(options.rollAsTableTypeAllTheTables) === "true"
-                ? true
-                : false
-            : false;
-
-        return newOptions;
-    }
-
-    /**
-     * @deprecated try to not use this anymore
-     * @param {*} itemsData
-     * @param {*} itemEntity
-     * @param {*} itemData
-     * @param {*} isHidden
-     * @returns
-     */
-    static async addToItemData(itemsData, itemEntity, itemData = {}, isHidden = false) {
-        const existingItem = itemsData.find((i) => i.item.id === itemEntity.id);
-        const quantity = foundry.utils.getProperty(itemData, game.itempiles.API.ITEM_QUANTITY_ATTRIBUTE) || 1; // foundry.utils.getProperty(itemData, SETTINGS.QUANTITY_PROPERTY_PATH) || 1;
-        // const weight = foundry.utils.getProperty(itemData, SETTINGS.WEIGHT_PROPERTY_PATH) || 0;
-
-        if (existingItem) {
-            existingItem.quantity = existingItem.quantity + quantity;
-            // existingItem.weight = existingItem.weight +weight;
-        } else {
-            // we will scale down the font size if an item name is too long
-            const fontSize = Math.max(60, 100 - Math.max(0, (itemEntity.name || itemEntity.text).length - 27) * 2);
-
-            let type = undefined;
-            if (itemEntity.isText) {
-                type = CONST.TABLE_RESULT_TYPES.TEXT;
-            } else if (itemEntity.pack) {
-                type = CONST.TABLE_RESULT_TYPES.COMPENDIUM;
-            } else {
-                type = CONST.TABLE_RESULT_TYPES.DOCUMENT;
-            }
-
-            // let resultDoc = await BRTBetterHelpers.retrieveDocumentFromResult(itemEntity);
-            let resultDoc = itemEntity;
-
-            itemsData.push({
-                documentName: resultDoc.documentName,
-                compendiumName: resultDoc.pack,
-                type: type,
-                item: {
-                    id: resultDoc.id,
-                    _id: resultDoc.id,
-                    name: resultDoc.name,
-                    img: resultDoc.img ?? resultDoc.src ?? `icons/svg/d20-highlight.svg`,
-                    text: resultDoc.text ?? resultDoc.name ?? "",
-                    uuid: resultDoc?.uuid ?? "",
-                    isHidden: isHidden,
-                },
-                quantity: quantity,
-                // weight: weight,
-                fontSize: fontSize,
-            });
-        }
-
-        return itemsData;
-    }
-
-    static isTableResultText(result: TableResult) {
-        return result?.type === CONST.TABLE_RESULT_TYPES.TEXT;
-    }
-
-    static isTableResultDocument(result: TableResult) {
-        return result?.type === CONST.TABLE_RESULT_TYPES.DOCUMENT;
-    }
-
-    static isTableResultCompendium(result: TableResult) {
-        return result?.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM;
+    static async updateOptions(
+        tableEntity: RollTable,
+        options: TableRollOptions.Options = {},
+    ): Promise<TableRollOptions.TableRollOptionsObject> {
+        return new TableRollOptions(tableEntity, options).toAsyncJSON();
     }
 
     static retrieveBRTType(
         tableEntity: RollTable,
-        rollAsTableType: string | null = null,
+        rollAsTableType: BRT.Type | null | undefined = null,
         returnFlag = false,
-    ): string | null {
-        let brtTypeToCheck: string | null =
-            rollAsTableType || (tableEntity.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY) as string);
+    ): BRT.Type | null {
+        let brtTypeToCheck: BRT.Type | null =
+            rollAsTableType || tableEntity.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY);
         if (returnFlag) {
-            return brtTypeToCheck;
+            return brtTypeToCheck as BRT.Type | null;
         }
-        if (!CONSTANTS.TYPES.includes(brtTypeToCheck)) {
-            brtTypeToCheck = null;
-        }
-        if (brtTypeToCheck === "none") {
+        if (brtTypeToCheck && (!CONSTANTS.TYPES.includes(brtTypeToCheck) || brtTypeToCheck === "none")) {
             brtTypeToCheck = null;
         }
         return brtTypeToCheck;
@@ -450,48 +143,10 @@ export class BRTUtils {
 
     static retrieveBRTRollAmount(tableEntity: RollTable & { quantity?: string }, rollAmount: string | null = null) {
         let brtRollAmountToCheck =
-            rollAmount || (tableEntity.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_AMOUNT_KEY) as string);
+            rollAmount || tableEntity.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_AMOUNT_KEY);
         if (!brtRollAmountToCheck && tableEntity.quantity) {
             brtRollAmountToCheck = tableEntity.quantity;
         }
         return brtRollAmountToCheck;
-    }
-
-    /**
-     * @href https://github.com/krbz999/simple-loot-list/blob/main/module/module.mjs
-     * @param {RollTable|string|UUID} tableEntity
-     * @returns {Promise<Item[]>}
-     */
-    static async extractItemsFromRollTable(tableEntity) {
-        const table = await getRollTable(tableEntity);
-        const TYPES = CONST.TABLE_RESULT_TYPES;
-        // Must have valid results embedded.
-        const uuids = table.results
-            .filter((result) => {
-                return [TYPES.DOCUMENT, TYPES.COMPENDIUM].includes(result.type) && !!result.documentCollection;
-            })
-            .map((result) => {
-                if (result.type === TYPES.DOCUMENT) {
-                    return `${result.documentCollection}.${result.documentId}`;
-                }
-                return `Compendium.${result.documentCollection}.Item.${result.documentId}`;
-            });
-
-        if (!uuids.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
-            return false;
-        }
-
-        // Get the items and check validity.
-        const promises = uuids.map((uuid) => fromUuid(uuid));
-        const resolved = await Promise.all(promises);
-        const items = resolved; // TODO FILTER BY TYPE ??? .filter(r => this.validRollTableTypes.has(r?.type));
-
-        if (!items.length) {
-            Logger.warn(Logger.i18nFormat(`${CONSTANTS.MODULE_ID}.label.WarningEmptyDocument`, {}), true);
-            return false;
-        }
-
-        return items;
     }
 }
