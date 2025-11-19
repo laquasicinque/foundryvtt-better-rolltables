@@ -13,7 +13,6 @@
     };
 
     let { allCompendiums, spellLevels, itemRarities, itemTypes }: Props = $props();
-    console.log(allCompendiums);
 
     let show = $state({
         spellLvls: false,
@@ -55,111 +54,130 @@
 </script>
 
 <ApplicationForm>
-    <input type="hidden" data-dtype="JSON" value="[]" name="customFilters">
-    <input type="hidden" data-dtype="JSON" value="[]" name="nameFilters">
-<FormGroup label="Compendium">
-    <select name="compendium">
-        {#each allCompendiums as { metadata } (metadata.id)}
-            <option value={metadata.id}>{metadata.label}</option>
-        {/each}
-    </select>
-</FormGroup>
-
-<fieldset>
-    <legend>Item Type Filters</legend>
-    <FormGroup label="Enabled" inline slim>
-        <input type="checkbox" name="itemTypeEnabled" bind:checked={show.itemTypes} />
+    <!-- This is just for FormExtended stuff-->
+    <input type="hidden" data-dtype="JSON" value="[]" name="customFilters" />
+    <input type="hidden" data-dtype="JSON" value="[]" name="nameFilters" />
+    <FormGroup label="Compendium">
+        <select name="compendium">
+            {#each allCompendiums as { metadata } (metadata.id)}
+                <option value={metadata.id}>{metadata.label}</option>
+            {/each}
+        </select>
     </FormGroup>
-    <Multiselect items={itemTypes} hidden={!show.itemTypes} name="itemTypes">
-        {#each itemTypes as itemType}
-            <option value={itemType}>{capitalize(itemType)}</option>
+
+    <fieldset>
+        <legend>Item Type Filters</legend>
+        <FormGroup label="Enabled" inline slim>
+            <input type="checkbox" name="itemTypeEnabled" bind:checked={show.itemTypes} />
+        </FormGroup>
+        <Multiselect items={itemTypes} hidden={!show.itemTypes} name="itemTypes">
+            {#each itemTypes as itemType}
+                <option value={itemType}>{capitalize(itemType)}</option>
+            {/each}
+        </Multiselect>
+    </fieldset>
+
+    <fieldset>
+        <legend>Spell Level Filters</legend>
+        <FormGroup label="Enabled" inline slim>
+            <input type="checkbox" name="spellLvlEnabled" bind:checked={show.spellLvls} />
+        </FormGroup>
+        <Multiselect items={spellLevels} hidden={!show.spellLvls} name="spellLvls">
+            {#each spellLevels as spellLevel, i}
+                <option value={i}>{capitalize(spellLevel)}</option>
+            {/each}
+        </Multiselect>
+    </fieldset>
+
+    <fieldset>
+        <legend>Rarity Filters</legend>
+        <FormGroup label="Enabled" inline slim>
+            <input type="checkbox" bind:checked={show.itemRarities} name="rarityEnabled" />
+        </FormGroup>
+        <Multiselect items={itemRarities} hidden={!show.itemRarities} name="rarities">
+            {#each itemRarities as itemRarity, i}
+                <option value={itemRarity}>{capitalize(itemRarity)}</option>
+            {/each}
+        </Multiselect>
+    </fieldset>
+    <fieldset>
+        <legend>
+            Name Filters
+            <button type="button" onclick={createNameFilter}><i class="fas fa-plus"></i></button>
+        </legend>
+
+        {#each nameFilters as nameFilter, i}
+            <section>
+                <FormGroup label="Name Contains" class="flex">
+                    <input
+                        type="text"
+                        placeholder="arrow"
+                        bind:value={nameFilter.needle}
+                        name={`nameFilters.${i}.needle`}
+                    />
+                </FormGroup>
+                <FormGroup label="Exclude" slim>
+                    <input type="checkbox" bind:checked={nameFilter.exclude} name={`nameFilters.${i}.exclude`} />
+                </FormGroup>
+                <button onclick={() => deleteNameFilter(nameFilter)}><i class="fas fa-trash"></i></button>
+            </section>
         {/each}
-    </Multiselect>
-</fieldset>
+    </fieldset>
 
-<fieldset>
-    <legend>Spell Level Filters</legend>
-    <FormGroup label="Enabled" inline slim>
-        <input type="checkbox" name="spellLvlEnabled" bind:checked={show.spellLvls} />
-    </FormGroup>
-    <Multiselect items={spellLevels} hidden={!show.spellLvls} name="spellLvls">
-        {#each spellLevels as spellLevel, i}
-            <option value={i}>{capitalize(spellLevel)}</option>
+    <fieldset>
+        <legend>
+            Custom Filters
+            <button type="button" onclick={createCustomFilters}><i class="fas fa-plus"></i></button>
+        </legend>
+        {#each customFilters as customFilter, i}
+            {#if i !== 0}<hr />{/if}
+            <div class="form-row">
+                <FormGroup class="flex" label="Path">
+                    <input
+                        type="text"
+                        placeholder="system.baseItem"
+                        bind:value={customFilter.path}
+                        name={`customFilters.${i}.path`}
+                    />
+                </FormGroup>
+                <button type="button" onclick={() => deleteCustomFilters(customFilter)}>
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+            <div class="form-row">
+                <FormGroup class="flex" label="Requirements (Comma Separated)">
+                    {#if customFilter.expandedReqs}
+                        <textarea
+                            placeholder="battleaxe, longbow"
+                            bind:value={customFilter.requirements}
+                            name={`customFilters.${i}.requirements`}
+                        ></textarea>
+                    {:else}
+                        <input
+                            type="text"
+                            placeholder="battleaxe, longbow"
+                            bind:value={customFilter.requirements}
+                            name={`customFilters.${i}.requirements`}
+                        />
+                    {/if}
+                </FormGroup>
+                <button
+                    type="button"
+                    onclick={preventDefault(() => (customFilter.expandedReqs = !customFilter.expandedReqs))}
+                >
+                    <i
+                        class={[
+                            "fas",
+                            {
+                                "fa-up-right-and-down-left-from-center": !customFilter.expandedReqs,
+                                "fa-down-left-and-up-right-to-center": customFilter.expandedReqs,
+                            },
+                        ]}
+                    ></i>
+                </button>
+            </div>
         {/each}
-    </Multiselect>
-</fieldset>
-
-<fieldset>
-    <legend>Rarity Filters</legend>
-    <FormGroup label="Enabled" inline slim>
-        <input type="checkbox" bind:checked={show.itemRarities} name="rarityEnabled" />
-    </FormGroup>
-    <Multiselect items={itemRarities} hidden={!show.itemRarities} name="rarities">
-        {#each itemRarities as itemRarity, i}
-            <option value={itemRarity}>{capitalize(itemRarity)}</option>
-        {/each}
-    </Multiselect>
-</fieldset>
-<fieldset>
-    <legend>
-        Name Filters
-        <button type="button" onclick={createNameFilter}><i class="fas fa-plus"></i></button>
-    </legend>
-
-    {#each nameFilters as nameFilter, i}
-        <section>
-            <FormGroup label="Name Contains" class="flex">
-                <input type="text" placeholder="arrow" bind:value={nameFilter.needle} name={`nameFilters.${i}.needle`}/>
-            </FormGroup>
-            <FormGroup label="Exclude" slim>
-                <input type="checkbox" bind:checked={nameFilter.exclude} name={`nameFilters.${i}.exclude`} />
-            </FormGroup>
-            <button onclick={() => deleteNameFilter(nameFilter)}><i class="fas fa-trash"></i></button>
-        </section>
-    {/each}
-</fieldset>
-
-<fieldset>
-    <legend>
-        Custom Filters
-        <button type="button" onclick={createCustomFilters}><i class="fas fa-plus"></i></button>
-    </legend>
-    {#each customFilters as customFilter, i}
-        {#if i !== 0}<hr />{/if}
-        <div class="form-row">
-            <FormGroup class="flex" label="Path">
-                <input type="text" placeholder="system.baseItem" bind:value={customFilter.path} name={`customFilters.${i}.path`}/>
-            </FormGroup>
-            <button type="button" onclick={() => deleteCustomFilters(customFilter)}>
-                <i class="fas fa-trash"></i>
-            </button>
-        </div>
-        <div class="form-row">
-            <FormGroup class="flex" label="Requirements (Comma Separated)">
-                {#if customFilter.expandedReqs}
-                    <textarea placeholder="battleaxe, longbow" bind:value={customFilter.requirements} name={`customFilters.${i}.requirements`}></textarea>
-                {:else}
-                    <input type="text" placeholder="battleaxe, longbow" bind:value={customFilter.requirements} name={`customFilters.${i}.requirements`} />
-                {/if}
-            </FormGroup>
-            <button
-                type="button"
-                onclick={preventDefault(() => (customFilter.expandedReqs = !customFilter.expandedReqs))}
-            >
-                <i
-                    class={[
-                        "fas",
-                        {
-                            "fa-up-right-and-down-left-from-center": !customFilter.expandedReqs,
-                            "fa-down-left-and-up-right-to-center": customFilter.expandedReqs,
-                        },
-                    ]}
-                ></i>
-            </button>
-        </div>
-    {/each}
-</fieldset>
-
+    </fieldset>
 </ApplicationForm>
 
 <style>

@@ -17,7 +17,6 @@
     let { buttons: buttonsProp}: FormButtonsProps = $props();
 
     let contextBtns = getContext('buttons') as ExtendedButton[]
-    $inspect(contextBtns)
     let btns = $derived<readonly ExtendedButton[]>(buttonsProp ?? contextBtns ?? [])
     let defaultDefined = $derived(() => btns.some((btn) => btn.default));
 
@@ -34,7 +33,6 @@
                     .join(""),
             })),
     );
-    $inspect(buttons)
 
 </script>
 

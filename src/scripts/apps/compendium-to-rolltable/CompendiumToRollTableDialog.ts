@@ -1,5 +1,3 @@
-import { CONSTANTS } from "../../constants/constants";
-import Logger from "../../lib/Logger";
 import { SvelteApplicationMixin } from "../../lib/SvelteApplicationMixin.svelte";
 import { getCompendiumCollection } from "../../lib/getters";
 import CompendiumToRollTableDialogApp from "./CompendiumToRollTableDialog.svelte";
@@ -131,9 +129,9 @@ export class CompendiumToRollTableDialog extends SvelteApplicationMixin(
         compendium: foundry.documents.collections.CompendiumCollection.Any,
         customFilters: { path: string; requirements: RegExp }[],
         nameFilters: { needle: string; exclude: boolean }[],
-        selectedItems: string[],
-        selectedSpellLevels: string[],
-        selectedRarities: string[],
+        selectedItems: Set<string>,
+        selectedSpellLevels: Set<string>,
+        selectedRarities: Set<string>,
         weightPredicate?: undefined | ((item: Item) => number | boolean),
         options = {},
     ) {
@@ -156,11 +154,13 @@ export class CompendiumToRollTableDialog extends SvelteApplicationMixin(
                     ({ needle, exclude }) => exclude !== this.caseInsensitiveIncludes(needle, entry.name),
                 ),
             )
-            .filter((entry) => selectedItems.includes(entry.type))
+            .filter((entry) => !entry?.system?.rarity || selectedRarities.has(entry.system.rarity))
+            .filter((entry) => selectedItems.has(entry.type))
             .filter((entry) => {
+                // skip if they're not spells
                 if (entry.system.type !== "spell" && entry.type !== "spell") return true;
 
-                return selectedSpellLevels.includes(entry.system.level);
+                return selectedSpellLevels.has(entry.system.level);
             })
             .map((entry, i) => ({
                 type: CONST.TABLE_RESULT_TYPES.DOCUMENT,
@@ -202,9 +202,9 @@ export class CompendiumToRollTableDialog extends SvelteApplicationMixin(
     }
 
     async #normalizeFormInput(result: FormResult) {
-        const itemTypes = result.itemTypeEnabled ? result.itemTypes : this.itemTypes;
-        const itemRarities = result.rarityEnabled ? result.itemRarities : this.itemRarities;
-        const spellLevels = result.spellLvlEnabled ? result.spellLvls : this.spellLevels;
+        const itemTypes = new Set(result.itemTypeEnabled ? result.itemTypes : this.itemTypes);
+        const itemRarities = new Set(result.rarityEnabled ? result.itemRarities : this.itemRarities);
+        const spellLevels = new Set(result.spellLvlEnabled ? result.spellLvls : this.spellLevels);
         const customFilters = Iter.from(result.customFilters)
             .map((x) => ({
                 path: x.path.trim(),

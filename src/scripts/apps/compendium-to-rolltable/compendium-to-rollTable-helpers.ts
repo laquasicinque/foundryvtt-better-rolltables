@@ -1,8 +1,7 @@
 import { CONSTANTS } from "../../constants/constants";
 import Logger from "../../lib/Logger";
 import { getCompendiumCollection } from "../../lib/getters";
-import { CompendiumToRollTableDialog } from "./compendium-to-rollTable-dialog";
-import { CompendiumToRollTableDialog as CompendiumToRollTableDialogSvelte } from "./CompendiumToRollTableDialog";
+import { CompendiumToRollTableDialog } from "./CompendiumToRollTableDialog";
 import { CompendiumToRollTableSpecialHarvestDialog } from "./compendium-to-rollTable-dialog-special-harvest-";
 
 /**
@@ -27,10 +26,7 @@ export class CompendiumToRollTableHelpers {
             allCompendiums = game.packs.contents;
         }
         const itemTypes = game.documentTypes.Item.toSorted();
-        const documents = new CompendiumToRollTableDialog(allCompendiums, itemTypes, {
-            weightPredicate,
-        }).render(true);
-        const documents2 = new CompendiumToRollTableDialogSvelte({
+        const documents = new CompendiumToRollTableDialog({
             compendiums: allCompendiums,
             itemTypes,
             weightPredicate,
@@ -108,5 +104,4 @@ export class CompendiumToRollTableHelpers {
         return document;
     }
 }
-
 window.c = CompendiumToRollTableHelpers;
