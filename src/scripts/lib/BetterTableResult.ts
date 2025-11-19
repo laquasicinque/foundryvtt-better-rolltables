@@ -119,12 +119,13 @@ export class BetterTableResult<BaseType extends TableResult.SubType> extends Tab
 
         if (this.uuidDoc) {
             let resultDocType = null;
-            const resultDoc = await fromUuid<foundry.abstract.Document.Any>(this.uuidDoc)
-            if(resultDoc?.documentName) {
-                resultDocType = resultDoc?.documentName
+            const resultDoc = await fromUuid<foundry.abstract.Document.Any>(this.uuidDoc);
+            if (resultDoc?.documentName) {
+                resultDocType = resultDoc?.documentName;
             } else if (resultDoc.pack && game.packs.get(resultDoc.pack)) {
-                resultDocType = game.packs.get(resultDoc.pack)?.documentClass?.documentName
-            } else if (resultDoc.documentCollection)
+                resultDocType = game.packs.get(resultDoc.pack)?.documentClass?.documentName;
+            } else if (resultDoc.documentCollection) {
+            }
         }
     }
 }

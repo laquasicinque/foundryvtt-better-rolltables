@@ -276,26 +276,7 @@ export class BRTBetterHelpers {
                 );
                 isUpdate = true;
             }
-            // TODO DISABLED FOR NOW WE USE THE LOGIC 1:1 INSTEAD N:1 FOR NOW
-            /*
-      if (result.quantity && !currentCustomQuantity) {
-        foundry.utils.setProperty(
-          result,
-          `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY}`,
-          result.quantity
-        );
-        // if (noFlag) {
-        //   foundry.utils.setProperty(
-        //     result,
-        //     `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY}`,
-        //     result.quantity
-        //   );
-        // } else {
-        //   await result.setFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY, result.quantity);
-        // }
-        isUpdate = true;
-      }
-      */
+
             if (result.documentCollection === "JournalEntry") {
                 if (result.uuidDoc) {
                     result.isJournal = true;

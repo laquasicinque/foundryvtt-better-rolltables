@@ -83,6 +83,11 @@ function SvelteApplicationMixin<
 
             // @ts-expect-error
             target.innerContent = "";
+            if (target.tagName === "FORM") {
+                if (!options.window.contentClasses) target.classList.add("standard-form");
+                // target.addEventListener("submit", this.#onSubmitForm.bind(this));
+                target.addEventListener("change", this.#onChangeForm.bind(this));
+            }
 
             const obj = {
                 ...(this.options.buttons ? { buttons: this.options.buttons } : {}),
@@ -99,7 +104,8 @@ function SvelteApplicationMixin<
                     context: new Map<string, unknown>([
                         ["options", this.options],
                         ["application", this],
-                        ["onSubmit", this.#onSubmitForm.bind(this)],
+                        // ["onSubmit", this.#onSubmitForm.bind(this)],
+                        ["buttons", this.options.buttons],
                     ]),
                 }),
             );
@@ -109,18 +115,31 @@ function SvelteApplicationMixin<
             return frame;
         }
 
-        async #onSubmitForm(event: SubmitEvent) {
+        // async #onSubmitForm(event: SubmitEvent) {
+        //     event.preventDefault();
+        //     const formConfig = this.options.form;
+
+        //     if (!formConfig) return;
+
+        //     const { handler, closeOnSubmit } = formConfig;
+        //     const form = event.currentTarget as HTMLFormElement;
+        //     const formData = new foundry.applications.ux.FormDataExtended(form);
+
+        //     if (handler instanceof Function) await handler.call(this, event, form, formData);
+        //     if (closeOnSubmit) await this.close();
+        // }
+
+        async #onChangeForm(event: InputEvent) {
             event.preventDefault();
             const formConfig = this.options.form;
 
             if (!formConfig) return;
 
-            const { handler, closeOnSubmit } = formConfig;
+            const { onChange } = formConfig;
             const form = event.currentTarget as HTMLFormElement;
             const formData = new foundry.applications.ux.FormDataExtended(form);
 
-            if (handler instanceof Function) await handler.call(this, event, form, formData);
-            if (closeOnSubmit) await this.close();
+            if (onChange instanceof Function) await onChange.call(this, event, form, formData);
         }
     }
 

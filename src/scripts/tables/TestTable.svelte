@@ -35,14 +35,6 @@
                     icon: "fa-solid fa-dice-d20",
                     label: "TABLE.ACTIONS.DrawResult",
                 },
-                {
-                    type: "button",
-                    icon: 'fa-solid fa-poostorm',
-                    label: 'experiement',
-                    callback: (e) => {
-                        RichResultEdit.open(table.results.contents[0])
-                    }
-                }
             ];
             if (mode === "edit") {
                 buttons.unshift({

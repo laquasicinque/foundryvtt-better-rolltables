@@ -69,3 +69,26 @@ export type ToObjectType<T> = "toObject" extends keyof T
         ? ReturnType<T["toObject"]>
         : never
     : never;
+
+export type KeyVals<T> = Values<{
+    [K in keyof T]: [K, T[K]];
+}>;
+
+export type SvelteApplicationSvelteOptions = {
+    component: any;
+} & Record<string, unknown>;
+
+export type Configuration<T = {}> = (
+    | foundry.applications.api.ApplicationV2.Configuration
+    | foundry.applications.api.DialogV2.Configuration
+) & {
+    form: {
+        onChange: (
+            this: foundry.applications.api.ApplicationV2,
+            event: InputEvent,
+            form: HTMLFormElement,
+            formData: foundry.applications.ux.FormDataExtended,
+        ) => void;
+        svelte: SvelteApplicationSvelteOptions;
+    };
+} & T;

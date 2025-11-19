@@ -22,7 +22,7 @@ These classes need to be converted from legacy Foundry applications to Applicati
   - Handles party/actor list management for loot distribution
   - Update render patterns and event handling
 
-- [ ] **RichResultEdit** (`src/scripts/core/brt-result-editor.ts`)
+- [x] **RichResultEdit** (`src/scripts/core/brt-result-editor.ts`)
   - Currently extends `DocumentSheet` → Convert to `ApplicationV2`
   - ProseMirror rich text editor for table results
   - Critical for story table functionality

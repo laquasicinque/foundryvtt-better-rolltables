@@ -2,6 +2,7 @@
     import type { MaybeGetter } from "../types";
     import { toValue } from "../utils/toValue";
     import { localize } from "../utils/localize";
+    import { getContext } from "svelte";
 
     export type ExtendedButton = Omit<foundry.applications.api.DialogV2.Button, "callback"> & {
         hide?: () => unknown;
@@ -10,15 +11,18 @@
     };
 
     type FormButtonsProps = {
-        buttons: readonly ExtendedButton[];
+        buttons?: readonly ExtendedButton[];
     };
 
-    let { buttons: buttonsProp = [] }: FormButtonsProps = $props();
+    let { buttons: buttonsProp}: FormButtonsProps = $props();
 
-    const defaultDefined = $derived(() => buttonsProp.some((btn) => btn.default));
+    let contextBtns = getContext('buttons') as ExtendedButton[]
+    $inspect(contextBtns)
+    let btns = $derived<readonly ExtendedButton[]>(buttonsProp ?? contextBtns ?? [])
+    let defaultDefined = $derived(() => btns.some((btn) => btn.default));
 
-    const buttons = $derived(
-        buttonsProp
+    let buttons = $derived(
+        btns
             .filter((btn) => !btn.hide?.())
             .map((btn, index) => ({
                 ...btn,
@@ -30,6 +34,8 @@
                     .join(""),
             })),
     );
+    $inspect(buttons)
+
 </script>
 
 {#each buttons as button (button.label)}

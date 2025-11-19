@@ -35,7 +35,7 @@
     <label class={{ "faded-ui": disabled }} for={id}
         >{localize(label)}
         {#if units}
-            <span class="units">(${localize(units)})</span>
+            <span class="units">({localize(units)})</span>
         {/if}
     </label>
     <div

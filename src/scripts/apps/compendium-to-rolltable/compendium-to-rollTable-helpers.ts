@@ -2,6 +2,7 @@ import { CONSTANTS } from "../../constants/constants";
 import Logger from "../../lib/Logger";
 import { getCompendiumCollection } from "../../lib/getters";
 import { CompendiumToRollTableDialog } from "./compendium-to-rollTable-dialog";
+import { CompendiumToRollTableDialog as CompendiumToRollTableDialogSvelte } from "./CompendiumToRollTableDialog";
 import { CompendiumToRollTableSpecialHarvestDialog } from "./compendium-to-rollTable-dialog-special-harvest-";
 
 /**
@@ -13,21 +14,26 @@ export class CompendiumToRollTableHelpers {
     /**
      * Tested to work with FoundryVTT V11, direct compatibility with DnD5e & SFRPG. Thorough testing still required.
      */
-    static async compendiumToRollTableWithDialog(compendiumName, { weightPredicate = null } = {}) {
+    static async compendiumToRollTableWithDialog(compendiumName: string, { weightPredicate = null } = {}) {
         let allCompendiums = [];
         if (compendiumName) {
-            const myPack = await getCompendiumCollection(compendiumName, true, false);
+            const myPack = await getCompendiumCollection(compendiumName);
             if (!myPack) {
                 Logger.warn(`No compendium found with id '${compendiumName}'`, true);
                 return;
             }
             allCompendiums = [myPack];
         } else {
-            allCompendiums = await game.packs.contents;
+            allCompendiums = game.packs.contents;
         }
-        let itemTypes = await game.documentTypes.Item.sort();
+        const itemTypes = game.documentTypes.Item.toSorted();
         const documents = new CompendiumToRollTableDialog(allCompendiums, itemTypes, {
-            weightPredicate: weightPredicate,
+            weightPredicate,
+        }).render(true);
+        const documents2 = new CompendiumToRollTableDialogSvelte({
+            compendiums: allCompendiums,
+            itemTypes,
+            weightPredicate,
         }).render(true);
         return documents;
     }
@@ -40,7 +46,7 @@ export class CompendiumToRollTableHelpers {
             Logger.warn(`You must activate the module 'harvester'`, true);
             return;
         }
-        const myPack = await getCompendiumCollection("harvester.harvest", false, false);
+        const myPack = await getCompendiumCollection("harvester.harvest");
         let allCompendiums = [myPack];
         let itemTypes = await game.documentTypes.Item.sort();
         const documents = new CompendiumToRollTableSpecialHarvestDialog(
@@ -102,3 +108,5 @@ export class CompendiumToRollTableHelpers {
         return document;
     }
 }
+
+window.c = CompendiumToRollTableHelpers;
