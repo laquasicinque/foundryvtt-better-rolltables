@@ -4,15 +4,22 @@ import { betterRolltablesSocket } from "../../socket.ts";
 import Logger from "../../lib/Logger.ts";
 import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
 import { getRollMode } from "../../lib/lib.ts";
+import { getFlag } from "~/utils/flags.ts";
+import type { MaybeToObjectType } from "~/types.ts";
 
 /**
  * create a chat card based on the content of the object LootData
  */
 export class BetterChatCard {
-    /**
-     * @param {object} betterResults
-     */
-    constructor(betterResults, rollMode, roll) {
+    betterResults: TableResult[];
+    rollMode: foundry.CONST.DICE_ROLL_MODES | "roll" | undefined;
+    roll: Roll;
+    itemsData: any[];
+    itemsDataGM: any[];
+    numberOfDraws: number;
+    atLeastOneRollIsHidden: boolean;
+
+    constructor(betterResults: TableResult[], rollMode: string, roll: Roll) {
         this.betterResults = betterResults;
         this.rollMode = getRollMode(rollMode);
         this.roll = roll;
@@ -21,12 +28,7 @@ export class BetterChatCard {
         this.numberOfDraws = 0;
         this.atLeastOneRollIsHidden = false;
         for (const result of this.betterResults) {
-            if (
-                foundry.utils.getProperty(
-                    result,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_HIDDEN_TABLE}`,
-                )
-            ) {
+            if (getFlag(result, CONSTANTS.FLAGS.GENERIC_RESULT_HIDDEN_TABLE)) {
                 this.atLeastOneRollIsHidden = true;
                 break;
             }

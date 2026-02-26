@@ -3,7 +3,7 @@ import { StoryBuilder } from "./story-builder";
 import { StoryChatCard } from "./story-chat-card.ts";
 
 export class BRTStoryHelpers {
-    static async getStoryResults(tableEntity) {
+    static async getStoryResults(tableEntity: RollTable) {
         const storyBuilder = new StoryBuilder(tableEntity);
         await storyBuilder.drawStory();
         const storyHtml = storyBuilder.getGeneratedStory();
@@ -11,7 +11,7 @@ export class BRTStoryHelpers {
         return { storyHtml, storyGMHtml };
     }
 
-    static async generateChatStory(tableEntity) {
+    static async generateChatStory(tableEntity: RollTable) {
         const storyBuilder = new StoryBuilder(tableEntity);
         await storyBuilder.drawStory();
         const storyHtml = storyBuilder.getGeneratedStory();
@@ -23,14 +23,14 @@ export class BRTStoryHelpers {
         this.createChatCardByText(tableEntity, storyGMHtml, { gmOnly: true });
     }
 
-    static async generateContentHtmlStory(tableEntity) {
+    static async generateContentHtmlStory(tableEntity: RollTable) {
         const storyBuilder = new StoryBuilder(tableEntity);
         await storyBuilder.drawStory();
         const storyHtml = storyBuilder.getGeneratedStory();
         return storyHtml;
     }
 
-    static async generateContentGMHtmlStory(tableEntity) {
+    static async generateContentGMHtmlStory(tableEntity: RollTable) {
         const storyBuilder = new StoryBuilder(tableEntity);
         await storyBuilder.drawStory();
         const storyGMHtml = storyBuilder.getGeneratedStoryGM();

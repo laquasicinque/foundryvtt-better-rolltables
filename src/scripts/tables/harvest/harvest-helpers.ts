@@ -1,13 +1,13 @@
-import { RollTableToActorHelpers } from "../../apps/rolltable-to-actor/rolltable-to-actor-helpers";
-import { CONSTANTS } from "../../constants/constants";
-import { BRTBetterHelpers } from "../better/brt-helper";
-import { BetterResults } from "../../core/brt-table-results";
-import { HarvestChatCard } from "./harvest-chat-card";
-import { BRTUtils } from "../../core/utils";
-import { BetterRollTable } from "../../core/brt-table";
-import SETTINGS from "../../constants/settings";
-import Logger from "../../lib/Logger";
-import ItemPilesHelpers from "../../lib/item-piles-helpers";
+import { RollTableToActorHelpers } from "~/scripts/apps/rolltable-to-actor/rolltable-to-actor-helpers.ts";
+import { CONSTANTS } from "~/scripts/constants/constants.ts";
+import { BRTBetterHelpers } from "~/scripts/tables/better/brt-helper.ts";
+import { BetterResults } from "~/scripts/core/brt-table-results.ts";
+import { HarvestChatCard } from "~/scripts/tables/harvest/harvest-chat-card.ts";
+import { BRTUtils } from "~/scripts/core/utils.ts";
+import { BetterRollTable } from "~/scripts/core/brt-table.ts";
+import SETTINGS from "~/scripts/constants/settings.ts";
+import Logger from "~/scripts/lib/Logger.ts";
+import ItemPilesHelpers from "~/scripts/lib/item-piles-helpers.ts";
 import {
     isRealBoolean,
     isRealNumber,
@@ -15,7 +15,10 @@ import {
     tryToConvertToNumber,
     tryToConvertToNumberSync,
 } from "../../lib/lib";
-import { getRollTable, getRollTableSync } from "../../lib/getters";
+import { assertsRollTable, getRollTable, getRollTableSync } from "../../lib/getters";
+import { Iter } from "it-al";
+import { getFlag } from "~/utils/flags.ts";
+import { castArray } from "~/utils/array.ts";
 
 export class BRTHarvestHelpers {
     /**
@@ -26,12 +29,16 @@ export class BRTHarvestHelpers {
      * @param {options} object
      * @returns
      */
-    static async addHarvestToSelectedToken(tableEntity, token = null, options = {}) {
+    static async addHarvestToSelectedToken(
+        tableEntity: RollTable,
+        token: TokenDocument | null,
+        options: BetterRollTableOptions = {},
+    ) {
         let tokenstack = [];
-        if (null == token && canvas.tokens.controlled.length === 0) {
+        if (null == token && canvas.tokens!.controlled.length === 0) {
             return Logger.error("Please select a token first");
         } else {
-            tokenstack = token ? (token.constructor === Array ? token : [token]) : canvas.tokens.controlled;
+            tokenstack = token ? castArray(token) : canvas.tokens!.controlled;
         }
         Logger.info("Harvest generation started.");
 
@@ -82,7 +89,7 @@ export class BRTHarvestHelpers {
      *
      * @param {*} tableEntity
      */
-    static async generateHarvest(tableEntity, options = {}) {
+    static async generateHarvest(tableEntity: RollTable, options: BetterRollTableOptions = {}) {
         const brtTable = new BetterRollTable(tableEntity, options);
         await brtTable.initialize();
 
@@ -132,13 +139,13 @@ export class BRTHarvestHelpers {
         await harvestChatCard.createChatCard(tableEntity);
     }
 
-    static async createActor(table, overrideName = undefined) {
-        const actorName = overrideName || table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_ACTOR_NAME_KEY);
+    static async createActor(table: RollTable, overrideName?: string) {
+        const actorName = overrideName || getFlag(table, CONSTANTS.FLAGS.HARVEST_ACTOR_NAME_KEY);
         let actor = game.actors.getName(actorName);
         if (!actor) {
             actor = await Actor.create({
                 name: actorName || "New Harvest",
-                type: game.itempiles.API.ACTOR_CLASS_TYPE, // game.settings.get(CONSTANTS.MODULE_ID, SETTINGS.DEFAULT_ACTOR_NPC_TYPE),
+                type: game.itempiles.API.ACTOR_CLASS_TYPE as Actor.SubType, // game.settings.get(CONSTANTS.MODULE_ID, SETTINGS.DEFAULT_ACTOR_NPC_TYPE),
                 img: `modules/${CONSTANTS.MODULE_ID}/assets/artwork/chest.webp`,
                 sort: 12000,
                 token: { actorLink: true },
@@ -155,99 +162,75 @@ export class BRTHarvestHelpers {
      * @param {string} skill
      * @returns {boolean}
      */
-    static calculateDynamicDcSync(dynamicDcValue, dc, skill) {
-        if (!isRealNumber(dc) || parseInt(dc) <= 0) {
-            return false;
-        }
-        if (!skill) {
-            return false;
-        }
+    static calculateDynamicDcSync(dynamicDcValue: string, dc: number, skill: string) {
+        if (!isRealNumber(dc) || parseInt(dc) <= 0) return false;
+
+        if (!skill) return false;
+
         const mapDynamicDc = BRTHarvestHelpers.prepareMapDynamicDcSync(dynamicDcValue);
-        if (!mapDynamicDc.has(skill.trim())) {
-            return false;
-        }
-        if (mapDynamicDc.get(skill.trim()) <= parseInt(dc)) {
-            return true;
-        } else {
-            return false;
-        }
+        const skillTrimmed = skill.trim();
+        if (!mapDynamicDc.has(skillTrimmed)) return false;
+
+        return mapDynamicDc.get(skillTrimmed)! <= parseInt(dc);
     }
 
     /**
-     *
+     * takes a string like "dex=10,str=20" and returns a map with the skill as key and the dc as value
      * @param {string} dynamicDcValue
      * @returns {Map<string,string>}
      */
-    static prepareMapDynamicDcSync(dynamicDcValue) {
-        const dynamicDcValues = parseAsArray(dynamicDcValue);
-        const mapDynamicDc = new Map();
-        for (const entry of dynamicDcValues) {
-            if (!entry || !entry.includes("=")) {
-                continue;
-            }
-            const ss = entry.split("=");
-            const skillEntry = ss[0].trim();
-            const dcEntry = ss[1].trim();
-            mapDynamicDc.set(skillEntry, BRTBetterHelpers.tryRollSync(dcEntry));
-        }
+    static prepareMapDynamicDcSync(dynamicDcValue: string) {
+        const dynamicDcValues = dynamicDcValue.split(",");
+        const mapDynamicDc = Iter.from(dynamicDcValues)
+            .filter((x) => x.includes("="))
+            // Note: Technically, the second part could be a formula like 20d20cs>=10 so there would be two `=` in the string.
+            // We don't support this yet.
+            .map((x) => x.split("=").map((s) => s.trim()))
+            .map(([skillEntry, dcEntry]) => [skillEntry, BRTBetterHelpers.tryRollSync(dcEntry)] as const)
+            .toMap();
         return mapDynamicDc;
     }
 
     /**
-     *
+     * Takes in a string like "dex=10,str=1d20+5" and returns a string like "dex=10,str=12"
      * @param {string} dynamicDcValue
      * @returns {string} A joiner string of value X=10,Y=20
      */
-    static prepareValueDynamicDcSync(dynamicDcValue) {
+    static prepareValueDynamicDcSync(dynamicDcValue: string) {
         const mapDynamicDc = BRTHarvestHelpers.prepareMapDynamicDcSync(dynamicDcValue);
-        let asStrings = [];
-        for (let [key, value] of mapDynamicDc.entries()) {
-            asStrings.push(`${key}=${value}`);
-        }
-        return asStrings.join(",").trim();
+        return Iter.from(mapDynamicDc)
+            .map((kv) => kv.join("="))
+            .join(",")
+            .trim();
     }
 
     /**
      * Utility method to retrieve the minimal dc value present on the table
-     * @param {RollTable|string|UUID} tableEntity
+     * @param {RollTable|string|UUID} tableResolvable
      * @returns {Promise<number>} The minimal dc founded or 0 otherwise
      */
-    static async retrieveMinDCOnTable(tableEntity) {
-        const table = await getRollTable(tableEntity);
-        const dcs = [];
-        let results = table.results?.contents || [];
+    static async retrieveMinDCOnTable(tableResolvable: RollTable | string) {
+        const table = await assertsRollTable(getRollTable(tableResolvable));
+        const dcs: number[] = [];
+        const results = table.results?.contents ?? [];
 
-        // const brtTypeToCheck = BRTUtils.retrieveBRTType(tableEntity);
-
-        const useDynamicDcOnTable = foundry.utils.getProperty(
-            table,
-            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC}`,
-        );
-        for (const r of results) {
-            if (
-                useDynamicDcOnTable
-                // && brtTypeToCheck === CONSTANTS.TABLE_TYPE_HARVEST
-            ) {
-                const dynamicDcValue = foundry.utils.getProperty(
-                    r,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
+        const useDynamicDcOnTable = table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC);
+        for (const result of results) {
+            if (useDynamicDcOnTable) {
+                const dynamicDcValue = result.getFlag(
+                    CONSTANTS.MODULE_ID,
+                    CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE,
                 );
                 if (dynamicDcValue) {
                     const mapDynamicDc = BRTHarvestHelpers.prepareMapDynamicDcSync(dynamicDcValue);
-                    for (const dcValue of mapDynamicDc.values()) {
-                        dcs.push(await tryToConvertToNumber(dcValue));
-                    }
+                    dcs.push(...Iter.from(mapDynamicDc.values()).map(tryToConvertToNumberSync));
                 }
             } else {
-                const dcValue = foundry.utils.getProperty(
-                    r,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY}`,
-                );
-                dcs.push(await tryToConvertToNumber(dcValue));
+                const dcValue = result.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY);
+                dcs.push(tryToConvertToNumberSync(dcValue));
             }
         }
-        const minimalDC = Math.min(...dcs);
-        return minimalDC;
+        return Math.min(...dcs);
     }
 
     /**
@@ -255,41 +238,27 @@ export class BRTHarvestHelpers {
      * @param {RollTable|string|UUID} tableEntity
      * @returns {number} The minimal dc founded or 0 otherwise
      */
-    static retrieveMinDCOnTableSync(tableEntity) {
-        const table = getRollTableSync(tableEntity);
-        const dcs = [];
-        let results = table.results?.contents || [];
+    static retrieveMinDCOnTableSync(tableResolvable: RollTable | string) {
+        const table = assertsRollTable(getRollTableSync(tableResolvable));
+        const dcs: number[] = [];
+        const results = table.results?.contents ?? [];
 
-        // const brtTypeToCheck = BRTUtils.retrieveBRTType(tableEntity);
-
-        const useDynamicDcOnTable = foundry.utils.getProperty(
-            table,
-            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC}`,
-        );
-        for (const r of results) {
-            if (
-                useDynamicDcOnTable
-                // && brtTypeToCheck === CONSTANTS.TABLE_TYPE_HARVEST
-            ) {
-                const dynamicDcValue = foundry.utils.getProperty(
-                    r,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
+        const useDynamicDcOnTable = table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC);
+        for (const result of results) {
+            if (useDynamicDcOnTable) {
+                const dynamicDcValue = result.getFlag(
+                    CONSTANTS.MODULE_ID,
+                    CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE,
                 );
                 if (dynamicDcValue) {
                     const mapDynamicDc = BRTHarvestHelpers.prepareMapDynamicDcSync(dynamicDcValue);
-                    for (const dcValue of mapDynamicDc.values()) {
-                        dcs.push(tryToConvertToNumberSync(dcValue));
-                    }
+                    dcs.push(...Iter.from(mapDynamicDc.values()).map(tryToConvertToNumberSync));
                 }
             } else {
-                const dcValue = foundry.utils.getProperty(
-                    r,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY}`,
-                );
+                const dcValue = result.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY);
                 dcs.push(tryToConvertToNumberSync(dcValue));
             }
         }
-        const minimalDC = Math.min(...dcs);
-        return minimalDC;
+        return Math.min(...dcs);
     }
 }

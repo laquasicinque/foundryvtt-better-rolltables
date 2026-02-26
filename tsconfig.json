@@ -1,8 +1,10 @@
 {
   "extends": "@tsconfig/svelte/tsconfig.json",
-
   // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
+    "paths": {
+      "~/*": ["./src/*"]
+    },
     "module": "esnext",
     "target": "esnext",
     "types": ["fvtt-types", "dnd5e/dnd5e/dnd5e.d.mts", "svelte", "item-piles"],
@@ -12,6 +14,7 @@
     "moduleResolution": "bundler",
     "exactOptionalPropertyTypes": true,
     "allowImportingTsExtensions": true,
+    "noEmit": true,
     // Recommended Options
     "strict": true,
     "verbatimModuleSyntax": true,

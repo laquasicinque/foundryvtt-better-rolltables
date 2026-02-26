@@ -5,6 +5,7 @@ import cleanPlugin from 'vite-plugin-clean';
 import { normalizePath } from 'vite';
 import path from 'path';
 import { run } from 'vite-plugin-run'
+import tsconfigPaths from 'vite-tsconfig-paths'
 
 // ATTENTION!
 // Please modify the below variables: s_PACKAGE_ID and s_SVELTE_HASH_ID appropriately.
@@ -105,6 +106,7 @@ export default () => {
     },
 
     plugins: [
+      tsconfigPaths(),
       run([
         {
           name: 'run sass',

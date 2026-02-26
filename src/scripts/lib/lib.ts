@@ -154,7 +154,7 @@ export function parseAsArray(obj: unknown): string[] {
     } else if (Array.isArray(obj)) {
         return obj;
     } else {
-        return [String(obj) as string];
+        return [String(obj)];
     }
 }
 
@@ -194,7 +194,7 @@ export function getRollMode(mode: string | undefined): foundry.CONST.DICE_ROLL_M
  * @param {number|string} elementToConvertToNumber
  * @returns {Promise<number>} The number representation of the element
  */
-export async function tryToConvertToNumber(elementToConvertToNumber) {
+export async function tryToConvertToNumber(elementToConvertToNumber: number | string | null | undefined) {
     if (elementToConvertToNumber) {
         if (isRealNumber(elementToConvertToNumber)) {
             // DO NOTHING
@@ -222,7 +222,7 @@ export async function tryToConvertToNumber(elementToConvertToNumber) {
  * @param {number|string} elementToConvertToNumber
  * @returns {number} The number representation of the element
  */
-export function tryToConvertToNumberSync(elementToConvertToNumber) {
+export function tryToConvertToNumberSync(elementToConvertToNumber: number | string | null | undefined) {
     if (elementToConvertToNumber) {
         if (isRealNumber(elementToConvertToNumber)) {
             // DO NOTHING

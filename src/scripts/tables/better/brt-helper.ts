@@ -4,6 +4,10 @@ import Logger from "../../lib/Logger.ts";
 import CompendiumsHelpers from "../../lib/compendiums-helpers.ts";
 import ItemPilesHelpers from "../../lib/item-piles-helpers.ts";
 import { getCompendiumCollection } from "../../lib/getters.ts";
+import { BRTHarvestHelpers } from "../harvest/harvest-helpers.ts";
+import { Iter } from "it-al";
+import { getFlag, setFlag } from "../../../utils/flags.ts";
+import type { MaybeToObjectType } from "../../../types.ts";
 
 export class BRTBetterHelpers {
     static async tryRoll(rollFormula: string | null | undefined, defaultValue = 1) {
@@ -378,55 +382,121 @@ export class BRTBetterHelpers {
         };
     }
 
-    static async retrieveAvailableRange(table) {
-        // Ensure that at least one non-drawn result remains
-        let available = table.results.filter((r) => !r.drawn);
-        if (!available.length) {
+    static async getAvailableRange(table: RollTable, brtType: BRT.Type, roll: Roll) {
+        let undrawnResults = table.results.filter((r) => !r.drawn);
+        if (!undrawnResults.length) {
             Logger.warn(game.i18n.localize("TABLE.NoAvailableResults"), true);
-            return { roll, results };
+            return [Infinity, -Infinity];
         }
 
-        const brtTypeToCheck = BRTUtils.retrieveBRTType(table);
+        const shouldUseDynamicDcOnTable = table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC);
 
-        const useDynamicDcOnTable = foundry.utils.getProperty(
-            table,
-            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC}`,
-        );
-        if (useDynamicDcOnTable && brtTypeToCheck === CONSTANTS.TABLE_TYPE_HARVEST) {
+        // If the table is a harvest table and the dynamic dc is enabled, we need to update the available results
+        if (shouldUseDynamicDcOnTable && brtType === CONSTANTS.TABLE_TYPE_HARVEST) {
             const availableTmp = [];
-            for (const a of available) {
-                const dynamicDcFormula = foundry.utils.getProperty(
-                    a,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
+            for (const result of undrawnResults) {
+                const dynamicDcFormula = result.getFlag(
+                    CONSTANTS.MODULE_ID,
+                    CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE,
                 );
                 if (dynamicDcFormula) {
                     const dynamicDcValue = BRTHarvestHelpers.prepareValueDynamicDcSync(dynamicDcFormula);
-                    const brtAvailable = foundry.utils.deepClone(a);
-                    foundry.utils.setProperty(
-                        brtAvailable,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
+                    const brtAvailable = foundry.utils.deepClone(result);
+                    brtAvailable.setFlag(
+                        CONSTANTS.MODULE_ID,
+                        CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE,
                         dynamicDcValue,
                     );
                     availableTmp.push(brtAvailable);
                 } else {
-                    availableTmp.push(a);
+                    availableTmp.push(result);
                 }
             }
-            available = availableTmp;
+            undrawnResults = availableTmp;
+        }
+
+        // Ensure that results are available within the minimum/maximum range
+        let minRoll = (await roll.reroll({ minimize: true })).total;
+        let maxRoll = (await roll.reroll({ maximize: true })).total;
+        const [lower, upper] = Iter.from(undrawnResults).pluck("range").unzip();
+
+        const [min, max] = [Math.min(...lower), Math.max(...upper)];
+        // if we are out of range, we may need to normalize the table
+        if (min > maxRoll || max < minRoll) {
+            if (game.settings.get(CONSTANTS.MODULE_ID, "forceNormalizeIfNoResultAreDrawn")) {
+                await table.reset();
+                await table.update({
+                    results: table.results.map((result) => ({
+                        _id: result.id,
+                        weight: result.range[1] - (result.range[0] - 1),
+                    })),
+                });
+                await table.normalize();
+                roll = Roll.create(table.formula ?? "");
+                minRoll = (await roll.reroll({ minimize: true })).total;
+                maxRoll = (await roll.reroll({ maximize: true })).total;
+
+                const availableRange = await BRTBetterHelpers.getAvailableRange(table, brtType, roll);
+                if (availableRange[0] > maxRoll || availableRange[1] < minRoll) {
+                    Logger.error(
+                        "Sorry i tried everything ! No results can possibly be drawn from this table and formula.",
+                        true,
+                        table,
+                    );
+                    return [Infinity, -Infinity];
+                }
+            } else {
+                Logger.warn("No results can possibly be drawn from this table and formula.", true, table);
+                return [Infinity, -Infinity];
+            }
+        }
+    }
+
+    static async retrieveAvailableRange(table: RollTable) {
+        // Ensure that at least one non-drawn result remains
+        let availableResults = table.results.filter((r) => !r.drawn);
+        if (!availableResults.length) {
+            Logger.warn(game.i18n.localize("TABLE.NoAvailableResults"), true);
+            return [Infinity, -Infinity];
+        }
+
+        const brtTypeToCheck = BRTUtils.retrieveBRTType(table);
+
+        const useDynamicDcOnTable = getFlag(table, CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC);
+        if (useDynamicDcOnTable && brtTypeToCheck === CONSTANTS.TABLE_TYPE_HARVEST) {
+            const availableTmp = [];
+            for (const result of availableResults) {
+                const dynamicDcFormula = getFlag(result, CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE);
+                if (dynamicDcFormula) {
+                    const dynamicDcValue = BRTHarvestHelpers.prepareValueDynamicDcSync(dynamicDcFormula);
+                    const brtAvailable = foundry.utils.deepClone(result);
+                    setFlag(
+                        brtAvailable as MaybeToObjectType<TableResult>,
+                        CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE,
+                        dynamicDcValue,
+                    );
+                    availableTmp.push(brtAvailable);
+                } else {
+                    availableTmp.push(result);
+                }
+            }
+            availableResults = availableTmp;
         }
 
         // // Ensure that results are available within the minimum/maximum range
         // const minRoll = (await roll.reroll({ minimize: true })).total;
         // const maxRoll = (await roll.reroll({ maximize: true })).total;
-        const availableRange = available.reduce(
+        const availableRange = availableResults.reduce(
             (range, result) => {
                 const r = result.range;
                 if (!range[0] || r[0] < range[0]) range[0] = r[0];
                 if (!range[1] || r[1] > range[1]) range[1] = r[1];
                 return range;
             },
-            [null, null],
+            [Infinity, -Infinity],
         );
-        return availableRange;
+
+        const [lower, upper] = Iter.from(availableResults).pluck("range").unzip();
+        return [Math.min(...lower), Math.max(...upper)];
     }
 }

@@ -1,9 +1,11 @@
 import { isEmptyObject } from "./lib";
 import Logger from "./Logger";
 import { getRollTable, getActor, getTokenSync, assertsRollTable } from "./getters";
+import { getFlag } from "~/utils/flags";
+import { CONSTANTS } from "../constants/constants";
+import type { BetterTableResult } from "./BetterTableResult";
 
 export default class ItemPilesHelpers {
-
     // ===================
     // CURRENCIES HELPERS
     // ===================
@@ -810,19 +812,18 @@ export default class ItemPilesHelpers {
     // ADDITIONAL HELPER
     // =============================
     // TODO: Correct typing when BetterTableResult is made
-    static stackTableResults(rolledResult: Item[]) {
-        const resultsStacked = [];
+    static stackTableResults(rolledResult: BetterTableResult[]) {
+        const resultsStacked: BetterTableResult[] = [];
         rolledResult.forEach((newResult) => {
-            let isResultHidden =
-                foundry.utils.getProperty(newResult, `flags.better-rolltables.brt-hidden-table`) || false;
+            let isResultHidden = getFlag(newResult, CONSTANTS.FLAGS.GENERIC_RESULT_HIDDEN_TABLE) ?? false;
             // MOD 4535992
             //const existingItem = resultsStacked.find((item) => ItemPilesHelpers.findSimilarItem(item, newResult));
             const existingItem = resultsStacked.find((r) => {
                 // Merge by hidden property
-                let isResultHidden2 = foundry.utils.getProperty(r, `flags.better-rolltables.brt-hidden-table`) || false;
+                let isResultHidden2 = getFlag(r, CONSTANTS.FLAGS.GENERIC_RESULT_HIDDEN_TABLE) ?? false;
                 // MOD 4535992
-                if (r.documentId && newResult.documentId) {
-                    return r.documentId === newResult.documentId && isResultHidden === isResultHidden2;
+                if (r.documentUuid && newResult.documentUuid) {
+                    return r.documentUuid === newResult.documentUuid && isResultHidden === isResultHidden2;
                 } else {
                     return r._id === newResult._id && isResultHidden === isResultHidden2;
                 }

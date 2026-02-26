@@ -49,10 +49,10 @@ export class BRTUtils {
         }
     }
 
-    static async findInCompendiumById<T extends foundry.documents.collections.CompendiumCollection.DocumentName>(
-        compendiumName: T,
-        entityId: string,
-    ): Promise<foundry.abstract.Document.StoredForName<T>> {
+    static async findInCompendiumById<
+        T extends
+            foundry.documents.collections.CompendiumCollection.DocumentName = foundry.documents.collections.CompendiumCollection.DocumentName,
+    >(compendiumName: string, entityId: string): Promise<foundry.abstract.Document.StoredForName<T>> {
         const myPack = await getCompendiumCollection(compendiumName);
         return myPack?.getDocument(entityId) as Promise<foundry.abstract.Document.StoredForName<T>>;
     }

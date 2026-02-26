@@ -53,8 +53,8 @@ export class CompendiumToRollTableHelpers {
         return documents;
     }
 
-    static async compendiumToRollTable(compendiumName, tableName, { weightPredicate = null } = {}) {
-        const myPack = await getCompendiumCollection(compendiumName, true, false);
+    static async compendiumToRollTable(compendiumName: string, tableName: string, { weightPredicate = null } = {}) {
+        const myPack = await getCompendiumCollection(compendiumName);
         const compendium = myPack;
         if (!compendium) {
             Logger.warn(
@@ -78,29 +78,21 @@ export class CompendiumToRollTableHelpers {
 
         Logger.info(game.i18n.format(`${CONSTANTS.MODULE_ID}.api.msg.startRolltableGeneration`, msg), true);
 
-        const document = compendium
-            .getDocuments()
-            .then((compendiumItems) => {
-                return compendiumItems.map((item) => ({
-                    type: CONST.TABLE_RESULT_TYPES.COMPENDIUM,
-                    collection: compendiumName,
-                    text: item.name,
-                    img: item.thumbnail || item.img || CONFIG.RollTable.resultIcon,
-                    weight: weightPredicate ? weightPredicate(item) : 1,
-                    range: [1, 1],
-                }));
-            })
-            .then((results) =>
-                RollTable.create({
-                    name: tableName,
-                    results: results.filter((x) => x.weight !== 0), // remove empty results due to null weight
-                }),
-            )
-            .then((rolltable) => {
-                rolltable.normalize();
-                Logger.info(game.i18n.format(`${CONSTANTS.MODULE_ID}.api.msg.rolltableGenerationFinished`, msg), true);
-                return rolltable;
-            });
+        const compendiumItems = await compendium.getDocuments();
+        const results = compendiumItems.map((item) => ({
+            type: CONST.TABLE_RESULT_TYPES.COMPENDIUM,
+            collection: compendiumName,
+            text: item.name,
+            img: item.thumbnail || item.img || CONFIG.RollTable.resultIcon,
+            weight: weightPredicate ? weightPredicate(item) : 1,
+            range: [1, 1],
+        }));
+        const rollTable = RollTable.create({
+            name: tableName,
+            results: results.filter((x) => x.weight !== 0), // remove empty results due to null weight
+        });
+        rolltable.normalize();
+        Logger.info(game.i18n.format(`${CONSTANTS.MODULE_ID}.api.msg.rolltableGenerationFinished`, msg), true);
         return document;
     }
 }

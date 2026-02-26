@@ -9,96 +9,153 @@ import { BetterChatCard } from "../tables/better/brt-chat-card.ts";
 import Logger from "../lib/Logger.ts";
 import { getCompendiumCollection, getRollTableSync } from "../lib/getters.ts";
 import { BRTHarvestHelpers } from "../tables/harvest/harvest-helpers.ts";
+import type { MaybeToObjectType, ToObjectType } from "../../types.ts";
+import { Iter } from "it-al";
+import type { TableRollOptions } from "../lib/TableRollOptions.ts";
+import { BetterResults } from "./brt-table-results.ts";
+import { getFlag } from "~/utils/flags.ts";
 
+type X = keyof Omit<
+    TableRollOptions.TableRollOptionsObject,
+    keyof {
+        resetTable: any;
+        normalizeTable: any;
+        usePercentage: any;
+        rollAsTableTypeAllTheTables: any;
+        dc: number;
+        skills: string;
+        useDynamicDc: any;
+        customRoll: any;
+        rollsAmount: any;
+        roll: Roll;
+        results: unknown[];
+        recursive: boolean;
+        displayChat: boolean;
+        _depth: number;
+        rollAsTableType?: BRT.Type;
+    }
+>;
 export class BetterRollTable {
     // extends RollTable {
 
     table: RollTable;
 
-    options: {
-        resetTable: any;
-        normalizeTable: any;
-        usePercentage: any;
-        rollAsTableTypeAllTheTables: any;
-        dc: undefined;
-        skills: undefined;
-        useDynamicDc: any;
-        customRoll: any;
-        rollsAmount: any;
-        roll: string;
+    options: Partial<TableRollOptions.Options> &
+        Partial<{
+            resetTable?: any;
+            normalizeTable: any;
+            usePercentage: any;
+            rollAsTableTypeAllTheTables: any;
+            dc: number;
+            skills: string[];
+            useDynamicDc: any;
+            customRoll: any;
+            rollsAmount: any;
+            roll: Roll | null;
+            results: unknown[];
+            recursive?: boolean;
+            displayChat?: boolean;
+            _depth: number;
+            rollAsTableType?: BRT.Type;
+        }>;
+
+    optionsNew: {
+        rollAsTableType: BRT.Type;
+        skills: string[];
         results: unknown[];
         recursive: boolean;
         displayChat: boolean;
-        rollMode: unknown;
         _depth: number;
-        rollAsTableType?: BRT.Type;
+        normalizeTable: boolean;
     };
 
     mainRoll: undefined;
-    blackListForDistinct: Set<unknown>;
-    rollAsTableType: BRT.Type;
-    tableUuid: string;
-    results: any[];
+    blackListForDistinct: Set<string>;
+    public results: TableResult[] = [];
 
     get rollMode() {
         return this.options.rollMode;
     }
 
-    constructor(table: RollTable, options: BetterRollTable["options"]) {
+    get rollAsTableType() {
+        return this.optionsNew.rollAsTableType;
+    }
+
+    get tableUuid() {
+        return this.table.uuid;
+    }
+
+    constructor(table: RollTable, options: Partial<(typeof this)["optionsNew"]>) {
         this.table = table;
         this.options = foundry.utils.mergeObject(
             {
-                roll: null,
+                roll: undefined,
                 results: [],
                 recursive: true,
                 displayChat: false,
-                rollMode: null,
                 _depth: 0,
             },
             options,
         );
+
+        this.optionsNew = foundry.utils.mergeObject(
+            {
+                skills: [],
+                results: [],
+                recursive: true,
+                displayChat: false,
+                _depth: 0,
+                rollAsTableType: this.table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY),
+            },
+            options,
+        ) as this["optionsNew"];
         this.mainRoll = undefined;
         this.blackListForDistinct = new Set();
-        this.rollAsTableType = this.options.rollAsTableType
-            ? this.options.rollAsTableType
-            : this.table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY);
-        this.options.rollAsTableType = this.rollAsTableType;
+    }
+
+    tableIsCompendium() {
+        return this.tableUuid.startsWith("Compendium");
     }
 
     async initialize() {
         let optionsTmp = await BRTUtils.updateOptions(this.table, this.options);
+        // TODO: rewrite this so that it's unnecessary to define this scoped type
+        type PlaceholderOptions = {
+            skills: string[];
+            results: unknown[];
+            recursive?: boolean;
+            displayChat?: boolean;
+            _depth: number;
+            resetTable?: boolean;
+        };
+
         this.options = foundry.utils.mergeObject(
             {
-                roll: null,
+                skills: [],
                 results: [],
                 recursive: true,
                 displayChat: false,
-                rollMode: null,
                 _depth: 0,
-            },
+            } as PlaceholderOptions,
             optionsTmp,
         );
         this.mainRoll = undefined;
-        this.tableUuid = this.table.uuid;
-        if (!this.tableUuid.startsWith("Compendium")) {
-            if (this.options.resetTable) {
-                await this.table.reset();
-            }
 
-            if (this.options.normalizeTable) {
-                await this.table.update({
-                    results: this.table.results.map((result) => ({
-                        _id: result.id,
-                        weight: result.range[1] - (result.range[0] - 1),
-                    })),
-                });
-                await this.table.normalize();
-            }
+        if (this.tableIsCompendium()) return;
+
+        if (this.options.resetTable) {
+            await this.table.reset();
         }
-        this.rollAsTableType = this.options.rollAsTableType
-            ? this.options.rollAsTableType
-            : this.table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.TABLE_TYPE_KEY);
-        this.options.rollAsTableType = this.rollAsTableType;
+
+        if (this.optionsNew.normalizeTable) {
+            await this.table.update({
+                results: this.table.results.map((result) => ({
+                    _id: result.id,
+                    weight: result.range[1] - (result.range[0] - 1),
+                })),
+            });
+            await this.table.normalize();
+        }
     }
 
     /* -------------------------------------------- */
@@ -116,18 +173,29 @@ export class BetterRollTable {
      * @param {Object} [options.messageData={}]     Additional data which customizes the created messages
      * @param {Object} [options.messageOptions={}]  Additional options which customize the created messages
      */
-    async toMessage(results: TableResult[], { roll = null, messageData = {}, messageOptions = {} } = {}) {
+    async toMessage(
+        results: (TableResult | ToObjectType<TableResult>)[],
+        {
+            roll,
+            messageData = {},
+            messageOptions = {},
+        }: {
+            roll?: Roll;
+            messageData?: ChatMessage.CreateData;
+            messageOptions?: ChatMessage.Database.CreateOperation<true>;
+        } = {},
+    ): Promise<ChatMessage | undefined> {
         const speaker = ChatMessage.getSpeaker();
 
         // Construct chat data
-        const flavorKey = `TABLE.DrawFlavor${results.length > 1 ? "Plural" : ""}`;
+        const flavorKey = `TABLE.DrawFlavor${results.length > 1 ? "Plural" : ""}` as const;
         messageData = foundry.utils.mergeObject(
             {
-                flavor: game.i18n.format(flavorKey, { number: results.length, name: this.table.name }),
+                flavor: game.i18n.format(flavorKey, { number: String(results.length), name: this.table.name }),
                 user: game.user.id,
                 speaker: speaker,
                 type: roll ? CONST.CHAT_MESSAGE_TYPES.ROLL : CONST.CHAT_MESSAGE_TYPES.OTHER,
-                roll: roll,
+                roll,
                 sound: roll ? CONFIG.sounds.dice : null,
                 flags: { "core.RollTable": this.table.id },
             },
@@ -151,23 +219,31 @@ export class BetterRollTable {
         // // Create the chat message
         // return ChatMessage.implementation.create(messageData, messageOptions);
         // const rollHTML = this.table.displayRoll && roll ? await roll.render() : null;
-        let betterResults = results.map((result) => {
-            if (result instanceof TableResult) {
-                const r = result.toObject(false);
-                r.text = result.getChatText();
-                r.icon = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
-                return r;
-            } else {
-                const r = result;
-                r.icon = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
-                return r;
-            }
-        });
+        let betterResults = await Promise.all(
+            results.map(async (result) => {
+                if (result instanceof TableResult) {
+                    const r = result.toObject(false);
+                    r.description = await result.getHTML();
+                    r.img = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
+                    return r;
+                } else {
+                    const r = result;
+                    r.img = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
+                    return r;
+                }
+            }),
+        );
 
         if (this.rollAsTableType === CONSTANTS.TABLE_TYPE_BETTER) {
             const betterChatCard = new BetterChatCard(betterResults, this.rollMode, roll);
             await betterChatCard.createChatCard(this.table);
         } else if (this.rollAsTableType === CONSTANTS.TABLE_TYPE_LOOT) {
+            const br = new BetterResults(
+                this.table,
+                betterResults,
+                this.optionsNew.stackResultsWithBRTLogic,
+                this.optionsNew.rollAsTableType,
+            );
             const currencyData = br.getCurrencyData();
             const lootChatCard = new LootChatCard(betterResults, currencyData, this.rollMode, roll);
             await lootChatCard.createChatCard(this.table);
@@ -179,24 +255,31 @@ export class BetterRollTable {
             await harvestChatCard.createChatCard(this.table);
         } else {
             // Render the chat card which combines the dice roll with the drawn results
-            messageData.content = await renderTemplate(CONFIG.RollTable.resultTemplate, {
-                // messageData.content = await renderTemplate(`modules/${CONSTANTS.MODULE_ID}/templates/card/better-chat-card.hbs`, {
-                description: await TextEditor.enrichHTML(this.table.description, { documents: true }),
-                results: results.map((result) => {
-                    if (result instanceof TableResult) {
-                        const r = result.toObject(false);
-                        r.text = result.getChatText();
-                        r.icon = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
-                        return r;
-                    } else {
-                        const r = result;
-                        r.icon = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
-                        return r;
-                    }
-                }),
-                rollHTML: this.table.displayRoll && roll ? await roll.render() : null,
-                table: this.table,
-            });
+            messageData.content = await foundry.applications.handlebars.renderTemplate(
+                CONFIG.RollTable.resultTemplate,
+                {
+                    // messageData.content = await renderTemplate(`modules/${CONSTANTS.MODULE_ID}/templates/card/better-chat-card.hbs`, {
+                    description: await foundry.applications.ux.TextEditor.enrichHTML(this.table.description!, {
+                        documents: true,
+                    }),
+                    results: Promise.all(
+                        results.map(async (result) => {
+                            if (result instanceof TableResult) {
+                                const r = result.toObject(false);
+                                r.description = await result.getHTML();
+                                r.img = result.icon ?? result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
+                                return r;
+                            } else {
+                                const r = result;
+                                r.img = result.img ?? result.src ?? `icons/svg/d20-highlight.svg`;
+                                return r;
+                            }
+                        }),
+                    ),
+                    rollHTML: this.table.displayRoll && roll ? await roll.render() : null,
+                    table: this.table,
+                },
+            );
 
             // Create the chat message
             return ChatMessage.implementation.create(messageData, messageOptions);
@@ -216,56 +299,42 @@ export class BetterRollTable {
      * @returns {Promise<{RollTableDraw}>}  A Promise which resolves to an object containing the executed roll and the
      *                                      produced results.
      */
-    async draw({ roll, recursive = true, results = [], displayChat = true, rollMode } = {}) {
+    async draw({
+        roll,
+        recursive = true,
+        results = [],
+        displayChat = true,
+        rollMode,
+    }: {
+        roll?: Roll;
+        recursive?: boolean;
+        results?: TableResult[];
+        displayChat?: boolean;
+        rollMode?: ChatMessage.PassableRollMode;
+    } = {}) {
         const draw = await this.table.draw({ roll, recursive, results, displayChat: false, rollMode });
 
         let newResults = [];
-        for (let i = 0; i < draw.results.length; i++) {
-            const r = draw.results[i];
+        for (const result of draw.results) {
+            let formulaAmount: string = "";
+            if (result.type !== CONST.TABLE_RESULT_TYPES.TEXT) {
+                if (result.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY)) {
+                    formulaAmount = getFlag(result, CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY);
+                }
+                if (getFlag(result, CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA)) {
+                    formulaAmount ||= getFlag(result, CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA);
+                }
+            }
 
-            let formulaAmount = "";
-            if (
-                foundry.utils.hasProperty(
-                    r,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY}`,
-                )
-            ) {
-                formulaAmount =
-                    foundry.utils.getProperty(
-                        r,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY}`,
-                    ) || "";
-            }
-            if (
-                !formulaAmount &&
-                foundry.utils.getProperty(
-                    r,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA}`,
-                )
-            ) {
-                formulaAmount =
-                    foundry.utils.getProperty(
-                        r,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA}`,
-                    ) || "";
-            }
-            if (r.type === CONST.TABLE_RESULT_TYPES.TEXT) {
-                formulaAmount = "";
-            }
-            const qtFormula = await BRTBetterHelpers.tryRoll(formulaAmount);
-
-            if (qtFormula == null || qtFormula === "" || qtFormula === "1") {
-                newResults.push(r);
+            const qtyFormula = await BRTBetterHelpers.tryRoll(formulaAmount);
+            if (qtyFormula === 1) {
+                newResults.push(result);
             } else {
-                const qtRoll = Roll.create(qtFormula);
-                const qt = (await qtRoll.evaluate()).total;
-                Logger.log(qt);
-                newResults = newResults.concat(Array(qt).fill(r));
+                const qty = Roll.create(`${qtyFormula}`).evaluateSync().total;
+                newResults.push(...Iter.gen(() => result).take(qty));
             }
         }
         draw.results = newResults;
-
-        Logger.log(draw);
 
         // Forward drawn results to create chat messages
         if (displayChat) {
@@ -282,7 +351,7 @@ export class BetterRollTable {
 
     /**
      * Draw multiple results from a RollTable, constructing a final synthetic Roll as a dice pool of inner rolls.
-     * @param {number} number               The number of results to draw
+     * @param {number} count               The number of results to draw
      * @param {object} [options={}]         Optional arguments which customize the draw
      * @param {Roll} [options.roll]                   An optional pre-configured Roll instance which defines the dice roll to use
      * @param {boolean} [options.recursive=true]      Allow drawing recursively from inner RollTable results
@@ -290,17 +359,32 @@ export class BetterRollTable {
      * @param {string} [options.rollMode]             Customize the roll mode used to display the drawn results
      * @returns {Promise<{RollTableDraw}>}  The drawn results
      */
-    async drawMany(number, { roll = null, recursive = true, displayChat = false, rollMode = null, _depth = 0 } = {}) {
-        let results = [];
-        let updates = [];
-        const rolls = [];
+    async drawMany(
+        count: number,
+        {
+            roll,
+            recursive = true,
+            displayChat = false,
+            rollMode = null,
+            _depth = 0,
+        }: {
+            roll?: Roll;
+            recursive?: boolean;
+            displayChat?: boolean;
+            rollMode?: string | null;
+            _depth?: number;
+        } = {},
+    ) {
+        let results: TableResult[] = [];
+        let updates: { _id: string; drawn: boolean }[] = [];
+        const rolls: Roll[] = [];
 
         // Roll the requested number of times, marking results as drawn
-        for (let n = 0; n < number; n++) {
+        for (let n = 0; n < count; n++) {
             let draw = await this.roll({ roll, recursive, _depth });
             if (draw.results.length) {
                 rolls.push(draw.roll);
-                results = results.concat(draw.results);
+                results = results.push(...draw.results);
             } else break;
 
             // Mark results as drawn, if replacement is not used, and we are not in a Compendium pack
@@ -315,8 +399,8 @@ export class BetterRollTable {
         }
 
         // Construct a Roll object using the constructed pool
-        const pool = PoolTerm.fromRolls(rolls);
-        roll = Roll.defaultImplementation.fromTerms([pool]);
+        const pool = foundry.dice.terms.PoolTerm.fromRolls(rolls);
+        roll = foundry.dice.Roll.defaultImplementation.fromTerms([pool]);
 
         // Commit updates to child results
         if (updates.length) {
@@ -445,7 +529,11 @@ export class BetterRollTable {
      * const customResults = await table.roll({roll});
      * ```
      */
-    async roll({ roll, recursive = true, _depth = 0 } = {}) {
+    async roll({
+        roll,
+        recursive = true,
+        _depth = 0,
+    }: { roll?: Roll | undefined; recursive?: boolean; _depth?: number } = {}) {
         // Prevent excessive recursion
         if (_depth > 5) {
             throw Logger.error(
@@ -460,7 +548,7 @@ export class BetterRollTable {
 
         // Reference the provided roll formula
         // roll = roll instanceof Roll ? roll : Roll.create(this.table.formula);
-        let results = [];
+        let results: TableResult[] | ToObjectType<TableResult>[] = [];
 
         // // Ensure that at least one non-drawn result remains
         // const available = this.table.results.filter((r) => !r.drawn);
@@ -474,26 +562,25 @@ export class BetterRollTable {
             roll = Roll.create(`1d1000`);
 
             // Ensure that at least one non-drawn result remains
-            let available = this.table.results.filter((r) => !r.drawn);
+            let available: ToObjectType<TableResult>[] = this.table.results
+                .filter((r) => !r.drawn)
+                .map((x) => x.toObject());
             if (!available.length) {
                 Logger.warn(game.i18n.localize("TABLE.NoAvailableResults"), true);
                 return { roll, results };
             }
 
-            const useDynamicDcOnTable = foundry.utils.getProperty(
-                this.table,
-                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC}`,
-            );
+            const useDynamicDcOnTable = this.table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC);
             if (useDynamicDcOnTable && this.options.rollAsTableType === CONSTANTS.TABLE_TYPE_HARVEST) {
-                const availableTmp = [];
-                for (const a of available) {
+                const availableTmp: ToObjectType<TableResult>[] = [];
+                for (const result of available) {
                     const dynamicDcFormula = foundry.utils.getProperty(
-                        a,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
-                    );
+                        result,
+                        ["flags", CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE].join("."),
+                    ) as string;
                     if (dynamicDcFormula) {
                         const dynamicDcValue = BRTHarvestHelpers.prepareValueDynamicDcSync(dynamicDcFormula);
-                        const brtAvailable = foundry.utils.deepClone(a);
+                        const brtAvailable = foundry.utils.deepClone(result);
                         foundry.utils.setProperty(
                             brtAvailable,
                             `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
@@ -501,7 +588,7 @@ export class BetterRollTable {
                         );
                         availableTmp.push(brtAvailable);
                     } else {
-                        availableTmp.push(a);
+                        availableTmp.push(result);
                     }
                 }
                 available = availableTmp;
@@ -510,31 +597,27 @@ export class BetterRollTable {
             // Ensure that results are available within the minimum/maximum range
             const minRoll = 10;
             const maxRoll = 1000;
-            const availableRange = available.reduce(
-                (range, result) => {
+            const [lowerValues, upperValues] = Iter.from(available)
+                .map((result) => {
                     const percentageValueLFlag =
                         foundry.utils.getProperty(
                             result,
                             `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_PERCENTAGE_LOW_VALUE}`,
                         ) ?? null;
-                    let percentageValueLTmp = isRealNumber(percentageValueLFlag) ? percentageValueLFlag : 0;
-                    percentageValueLTmp = percentageValueLTmp * 10;
+                    const lowerPrcValue = isRealNumber(percentageValueLFlag) ? percentageValueLFlag : 0;
 
                     const percentageValueHFlag =
                         foundry.utils.getProperty(
                             result,
                             `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_PERCENTAGE_HIGH_VALUE}`,
                         ) ?? null;
-                    let percentageValueHTmp = isRealNumber(percentageValueHFlag) ? percentageValueHFlag : 100;
-                    percentageValueHTmp = percentageValueHTmp * 10;
+                    const upperPrcValue = isRealNumber(percentageValueHFlag) ? percentageValueHFlag : 100;
+                    return [lowerPrcValue * 10, upperPrcValue * 10] as const;
+                })
+                .unzip();
 
-                    const r = [percentageValueLTmp, percentageValueHTmp];
-                    if (!range[0] || r[0] < range[0]) range[0] = r[0];
-                    if (!range[1] || r[1] > range[1]) range[1] = r[1];
-                    return range;
-                },
-                [null, null],
-            );
+            const availableRange = [Math.min(...lowerValues), Math.max(...upperValues)];
+
             if (availableRange[0] > maxRoll || availableRange[1] < minRoll) {
                 // Logger.warn("No results can possibly be drawn from this table and formula.", true);
                 return { roll, results };
@@ -555,26 +638,25 @@ export class BetterRollTable {
             roll = roll instanceof Roll ? roll : Roll.create(this.table.formula);
 
             // Ensure that at least one non-drawn result remains
-            let available = this.table.results.filter((r) => !r.drawn);
-            if (!available.length) {
+            let availableResults: ToObjectType<TableResult>[] = this.table.results
+                .filter((r) => !r.drawn)
+                .map((x) => x.toObject());
+            if (!availableResults.length) {
                 Logger.warn(game.i18n.localize("TABLE.NoAvailableResults"), true);
                 return { roll, results };
             }
 
-            const useDynamicDcOnTable = foundry.utils.getProperty(
-                this.table,
-                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC}`,
-            );
+            const useDynamicDcOnTable = this.table.getFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.HARVEST_USE_DYNAMIC_DC);
             if (useDynamicDcOnTable && this.options.rollAsTableType === CONSTANTS.TABLE_TYPE_HARVEST) {
-                const availableTmp = [];
-                for (const a of available) {
+                const availableTmp: ToObjectType<TableResult>[] = [];
+                for (const result of availableResults) {
                     const dynamicDcFormula = foundry.utils.getProperty(
-                        a,
+                        result,
                         `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
-                    );
+                    ) as string;
                     if (dynamicDcFormula) {
                         const dynamicDcValue = BRTHarvestHelpers.prepareValueDynamicDcSync(dynamicDcFormula);
-                        const brtAvailable = foundry.utils.deepClone(a);
+                        const brtAvailable = foundry.utils.deepClone(result);
                         foundry.utils.setProperty(
                             brtAvailable,
                             `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
@@ -582,25 +664,20 @@ export class BetterRollTable {
                         );
                         availableTmp.push(brtAvailable);
                     } else {
-                        availableTmp.push(a);
+                        availableTmp.push(result);
                     }
                 }
-                available = availableTmp;
+                availableResults = availableTmp;
             }
 
             // Ensure that results are available within the minimum/maximum range
             let minRoll = (await roll.reroll({ minimize: true })).total;
             let maxRoll = (await roll.reroll({ maximize: true })).total;
-            let availableRange = available.reduce(
-                (range, result) => {
-                    const r = result.range;
-                    if (!range[0] || r[0] < range[0]) range[0] = r[0];
-                    if (!range[1] || r[1] > range[1]) range[1] = r[1];
-                    return range;
-                },
-                [null, null],
-            );
-            if (availableRange[0] > maxRoll || availableRange[1] < minRoll) {
+            const [lower, upper] = Iter.from(availableResults).pluck("range").unzip();
+
+            const [min, max] = [Math.min(...lower), Math.max(...upper)];
+
+            if (min > maxRoll || max < minRoll) {
                 if (game.settings.get(CONSTANTS.MODULE_ID, "forceNormalizeIfNoResultAreDrawn")) {
                     await this.table.reset();
                     await this.table.update({
@@ -614,7 +691,11 @@ export class BetterRollTable {
                     minRoll = (await roll.reroll({ minimize: true })).total;
                     maxRoll = (await roll.reroll({ maximize: true })).total;
 
-                    availableRange = await BRTBetterHelpers.retrieveAvailableRange(this.table);
+                    const availableRange = await BRTBetterHelpers.getAvailableRange(
+                        this.table,
+                        this.options.rollAsTableType ?? CONSTANTS.TABLE_TYPE_NONE,
+                        roll,
+                    );
                     if (availableRange[0] > maxRoll || availableRange[1] < minRoll) {
                         Logger.error(
                             "Sorry i tried everything ! No results can possibly be drawn from this table and formula.",
@@ -634,13 +715,13 @@ export class BetterRollTable {
             while (!results.length) {
                 if (iter >= 10000) {
                     // START PATCH DISTINCT VALUES
-                    const isTableDistinct = foundry.utils.getProperty(
-                        this.table,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT}`,
+                    const isTableDistinct = this.table.getFlag(
+                        CONSTANTS.MODULE_ID,
+                        CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT,
                     );
-                    const isTableDistinctKeepRolling = foundry.utils.getProperty(
-                        this.table,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT_KEEP_ROLLING}`,
+                    const isTableDistinctKeepRolling = this.table.getFlag(
+                        CONSTANTS.MODULE_ID,
+                        CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT_KEEP_ROLLING,
                     );
                     if (isTableDistinct && !isTableDistinctKeepRolling) {
                         // Failed to draw an available entry from Table ${this.table.name}, maximum iteration reached, but is ok because is under the 'distinct' behavior
@@ -667,30 +748,22 @@ export class BetterRollTable {
             let inner = [];
             for (let result of results) {
                 let formulaAmount = "";
-                if (
-                    foundry.utils.hasProperty(
-                        result,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY}`,
-                    )
-                ) {
+                if (getFlag(result as MaybeToObjectType<TableResult>, CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY)) {
                     formulaAmount =
-                        foundry.utils.getProperty(
-                            result,
-                            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY}`,
-                        ) || "";
+                        getFlag(
+                            result as MaybeToObjectType<TableResult>,
+                            CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY,
+                        ) ?? "";
                 }
                 if (
                     !formulaAmount &&
-                    foundry.utils.getProperty(
-                        result,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA}`,
-                    )
+                    getFlag(result as MaybeToObjectType<TableResult>, CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA)
                 ) {
                     formulaAmount =
-                        foundry.utils.getProperty(
-                            result,
-                            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA}`,
-                        ) || "";
+                        getFlag(
+                            result as MaybeToObjectType<TableResult>,
+                            CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA,
+                        ) ?? "";
                 }
 
                 if (result.type === CONST.TABLE_RESULT_TYPES.TEXT) {
@@ -699,18 +772,19 @@ export class BetterRollTable {
                 const resultAmount = await BRTBetterHelpers.tryRoll(formulaAmount);
 
                 let pack;
-                let documentName;
+                let documentType;
                 if (result.type === CONST.TABLE_RESULT_TYPES.DOCUMENT) {
-                    documentName = result.documentCollection;
-                } else if (result.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
-                    pack = await getCompendiumCollection(result.documentCollection, false, false);
-                    documentName = pack?.documentName;
+                    // We should be able to get the document type from the document UUID
+                    // e.g Compendium.compendium-name.JournalEntry.1hZL7n0cx7lyE7Fe
+                    const match = result.documentUuid.match(/[^\.]+\.\w+$/);
+                    if (match) {
+                        documentType = match[1];
+                    }
                 }
-                if (documentName === "RollTable") {
-                    const id = result.documentId;
-                    const innerTable = pack ? await pack.getDocument(id) : getRollTableSync(id);
+                if (documentType === "RollTable") {
+                    const innerTable = fromUuidSync(result.documentUuid);
                     if (innerTable) {
-                        const innerOptions = this.options;
+                        const innerOptions = foundry.utils.deepClone(this.options);
                         innerOptions.rollAsTableType = this.options.rollAsTableTypeAllTheTables
                             ? innerOptions.rollAsTableType
                             : undefined; // ONLY THE FIRST LEVEL TABLE USE THIS RIGHT
@@ -743,36 +817,30 @@ export class BetterRollTable {
      * @param {number} value    The rolled value
      * @returns {TableResult[]} An Array of results
      */
-    getResultsForRoll(value) {
+    getResultsForRoll(value: number): ToObjectType<TableResult>[] {
         // return this.table.results.filter((r) => !r.drawn && Number.between(value, ...r.range));
-        let dc = tryToConvertToNumberSync(this.options.dc || undefined);
-        let skills = this.options.skills || undefined;
+        const dc = tryToConvertToNumberSync(this.options.dc);
+        const skills = this.options.skills;
 
         //  let resultsUpdate = this.table.results.filter((r) => !r.drawn && Number.between(value, ...r.range));
         // START PATCH USE PERCENTAGE
-        let resultsUpdate = [];
+        let resultsUpdate: ToObjectType<TableResult>[] = [];
         if (this.options.usePercentage) {
-            resultsUpdate = this.table.results.filter((r) => {
+            resultsUpdate = this.table.results.filter((result) => {
                 const percentageValueLFlag =
-                    foundry.utils.getProperty(
-                        r,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_PERCENTAGE_LOW_VALUE}`,
-                    ) ?? null;
+                    getFlag(result, CONSTANTS.FLAGS.GENERIC_RESULT_PERCENTAGE_LOW_VALUE) ?? null;
                 let percentageValueLTmp = isRealNumber(percentageValueLFlag) ? percentageValueLFlag : 0;
                 percentageValueLTmp = percentageValueLTmp * 10;
 
                 const percentageValueHFlag =
-                    foundry.utils.getProperty(
-                        r,
-                        `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_PERCENTAGE_HIGH_VALUE}`,
-                    ) ?? null;
+                    getFlag(result, CONSTANTS.FLAGS.GENERIC_RESULT_PERCENTAGE_HIGH_VALUE) ?? null;
                 let percentageValueHTmp = isRealNumber(percentageValueHFlag) ? percentageValueHFlag : 100;
                 percentageValueHTmp = percentageValueHTmp * 10;
-                return !r.drawn && Number.between(value, percentageValueLTmp, percentageValueHTmp, true);
+                return !result.drawn && Number.between(value, percentageValueLTmp, percentageValueHTmp, true);
             });
         } else {
-            resultsUpdate = this.table.results.filter((r) => {
-                return !r.drawn && Number.between(value, ...r.range);
+            resultsUpdate = this.table.results.filter((result) => {
+                return !result.drawn && Number.between(value, ...result.range);
             });
         }
 
@@ -787,9 +855,9 @@ export class BetterRollTable {
                 if (isRealNumber(dc) && parseInt(dc) > 0) {
                     resultsUpdate = resultsUpdate.filter((r) => {
                         return BRTHarvestHelpers.calculateDynamicDcSync(
-                            foundry.utils.getProperty(
-                                r,
-                                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE}`,
+                            getFlag(
+                                r as MaybeToObjectType<TableResult>,
+                                CONSTANTS.FLAGS.HARVEST_RESULT_DYNAMIC_DC_VALUE,
                             ),
                             parseInt(dc),
                             skill,
@@ -801,21 +869,16 @@ export class BetterRollTable {
                 if (isRealNumber(dc) && parseInt(dc) > 0) {
                     resultsUpdate = resultsUpdate.filter((r) => {
                         return (
-                            foundry.utils.getProperty(
-                                r,
-                                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY}`,
-                            ) <= parseInt(dc)
+                            getFlag(r as MaybeToObjectType<TableResult>, CONSTANTS.FLAGS.HARVEST_DC_VALUE_KEY) <=
+                            parseInt(dc)
                         );
                     });
                 }
                 // Filter by skill
-                if (skills?.length > 0) {
+                if (skills && skills?.length > 0) {
                     resultsUpdate = resultsUpdate.filter((r) => {
                         return skills.includes(
-                            foundry.utils.getProperty(
-                                r,
-                                `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.HARVEST_SKILL_VALUE_KEY}`,
-                            ),
+                            getFlag(r as MaybeToObjectType<TableResult>, CONSTANTS.FLAGS.HARVEST_SKILL_VALUE_KEY),
                         );
                     });
                 }
@@ -823,29 +886,23 @@ export class BetterRollTable {
         }
 
         // START PATCH DISTINCT VALUES
-        const isTableDistinct = foundry.utils.getProperty(
-            this.table,
-            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT}`,
-        );
-        const isTableDistinctKeepRolling = foundry.utils.getProperty(
-            this.table,
-            `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT_KEEP_ROLLING}`,
-        );
+        const isTableDistinct = getFlag(this.table, CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT);
+        const isTableDistinctKeepRolling = getFlag(this.table, CONSTANTS.FLAGS.GENERIC_DISTINCT_RESULT_KEEP_ROLLING);
 
         const available = this.table.results.filter((r) => !r.drawn);
 
         if (isTableDistinct) {
             resultsUpdate = resultsUpdate.filter((r) => {
                 const blackId = this.table.uuid + "|" + r.id;
-                if (this.blackListForDistinct.includes(blackId)) {
-                    if (this.blackListForDistinct.length >= available.length) {
+                if (this.blackListForDistinct.has(blackId)) {
+                    if (this.blackListForDistinct.size >= available.length) {
                         if (isTableDistinctKeepRolling) {
                             return true;
                         }
                     }
                     return false;
                 } else {
-                    this.blackListForDistinct.push(blackId);
+                    this.blackListForDistinct.add(blackId);
                     return true;
                 }
             });

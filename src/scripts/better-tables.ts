@@ -122,7 +122,7 @@ export class BetterTables {
      * @param {object} options
      * @returns {Promise<{results:TableResult[], currenciesData:Record<string,number}>}
      */
-    async betterTableRollV2(tableEntity, options = {}) {
+    async betterTableRollV2(tableEntity: RollTable | string, options = {}) {
         const brtTable = new BetterRollTable(tableEntity, options);
         await brtTable.initialize();
         const resultBrt = await brtTable.betterRoll();
@@ -171,7 +171,7 @@ export class BetterTables {
      * @param {RollTable} tableEntity rolltable to generate content from
      * @returns {Promise<{flavor: *, sound: string, user: *, content: *}>}
      */
-    async rollOld(tableEntity, options = {}) {
+    async rollOld(tableEntity: RollTable, options = {}) {
         // const data = await BetterTables.prepareCardData(tableEntity, options);
         const brtTable = new BetterRollTable(tableEntity, options);
         await brtTable.initialize();

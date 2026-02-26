@@ -1,13 +1,16 @@
 import { CONSTANTS } from "../constants/constants";
 import { getOrInsertComputed } from "./getOrInsert";
+import { getFlag, setFlag } from "~/utils/flags";
 
-export class BetterTableResult<BaseType extends TableResult.SubType> extends TableResult<BaseType> {
+export class BetterTableResult<
+    BaseType extends TableResult.SubType = TableResult.SubType,
+> extends TableResult<BaseType> {
     public isStackable = false;
     public journalPages: { uuid: string; name: string }[] = [];
     #_cache: Map<string, unknown> = new Map();
     // Supposedly some results have quantity, according to the code.
     // Needs validating
-    declare quantity?: string;
+    declare quantity?: number = 1;
 
     constructor(...args: ConstructorParameters<typeof TableResult>) {
         super(...args);
@@ -57,7 +60,7 @@ export class BetterTableResult<BaseType extends TableResult.SubType> extends Tab
                 originalQuantity: CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_QUANTITY,
                 customQuantity: CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY,
                 customQuantityOld: CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA,
-            }).map(([k, v]) => [k, this.getFlag(CONSTANTS.MODULE_ID, v)] as const),
+            }).map(([k, v]) => [k, getFlag(this, v)] as const),
         ) as {
             uuid: string;
             originalName: string;
@@ -81,11 +84,7 @@ export class BetterTableResult<BaseType extends TableResult.SubType> extends Tab
         }
 
         if (current.customQuantityOld && !current.customQuantity) {
-            this.setFlag(
-                CONSTANTS.MODULE_ID,
-                CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY,
-                current.customQuantityOld,
-            );
+            setFlag(this, CONSTANTS.FLAGS.GENERIC_RESULT_CUSTOM_QUANTITY, current.customQuantityOld);
 
             this.unsetFlag(CONSTANTS.MODULE_ID, CONSTANTS.FLAGS.RESULTS_FORMULA_KEY_FORMULA);
         }

@@ -1,5 +1,6 @@
 export type MaybeGetter<T> = T | (() => T);
 
+export type MaybeArray<T> = T | T[];
 export type AnyArray = any[];
 export type AnyFunction = (...args: any[]) => any;
 export type AnyConstructor = { new (...args: any[]): any };
@@ -53,10 +54,14 @@ export type Producer<T> = () => T;
 
 export type Values<T> = T extends ArrayLike<unknown> ? T[number] : T[keyof T];
 
+export type AllOrNone<T> = T | { [K in keyof T]?: never };
+export type OneOf<T extends readonly unknown[]> = T[number];
+
 export type UnionSameKeys<T> = keyof T;
 export type OnlySelectedPartial<T, K extends keyof T> = T extends unknown
     ? Prettify<Partial<Pick<T, K>> & Required<Omit<T, K>>>
     : never;
+
 export type Prettify<T> = {
     [K in keyof T]: T[K];
 } & {};
@@ -69,6 +74,8 @@ export type ToObjectType<T> = "toObject" extends keyof T
         ? ReturnType<T["toObject"]>
         : never
     : never;
+
+export type MaybeToObjectType<T> = T | ToObjectType<T>;
 
 export type KeyVals<T> = Values<{
     [K in keyof T]: [K, T[K]];

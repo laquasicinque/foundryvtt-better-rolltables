@@ -4,17 +4,42 @@ import { CONSTANTS } from "../../constants/constants.ts";
 import { BetterRollTable } from "../../core/brt-table.ts";
 import Logger from "../../lib/Logger.ts";
 import { getRollTableSync } from "../../lib/getters.ts";
+import { getFlag } from "~/utils/flags.ts";
+import type { Values } from "~/types.ts";
+import { Iter } from "it-al";
 
+const PARSE_MODE = {
+    NONE: 0,
+    DEFINITION: 1,
+    STORY: 2,
+    STORYGM: 3,
+} as const;
+
+const SECTION_HEADER_REGEX = /^#(story|storygm|definition)$/im;
+
+// A story is a string that's made of 3 parts: a definition, a story, and a story for the GM.
+// These parts are preceded by a section header i.e: #definition, #story, #storygm
+// The definition contains tokens and the values for those tokens
+// These can include:
+// - A rolltable
+// - A rollformula
+// - A journal entry
+// - A compendium entry
+// The Syntax for a definition appears to be DEFINITION_VALUE AS {DEFINITION_NAME}
+// Codewise, there also appears to be a non-functioning IF statement
+// The story and storygm parts are simply strings that use the tokens defined int he defition set, using {DEFINITION_NAME} to access them
 export class StoryBuilder {
-    constructor(tableEntity) {
+    table: BetterRollTable;
+    /** the story tokens with the respective values, either pulled from a rolltable or rolled with a formula */
+    _storyTokens: Record<string, string> = {};
+    /** string containing the story, to be replaced with the tokens */
+    _story: string = "";
+    /** a story part that will only be showned to the GM */
+    _storyGm: string = "";
+
+    constructor(tableEntity: RollTable) {
         let brtTable = new BetterRollTable(tableEntity, {});
         this.table = brtTable;
-        /** the story tokens with the respective values, either pulled from a rolltable or rolled with a formula */
-        this._storyTokens = {};
-        /** string containing the story, to be replaced with the tokens */
-        this._story = "";
-        /** a story part that will only be showned to the GM */
-        this._storyGm = "";
     }
 
     /**
@@ -29,24 +54,21 @@ export class StoryBuilder {
 
         for (const entry of draw.results) {
             /** entity type 1 is when an entity in the world is linked */
-            if (entry.type === CONST.TABLE_RESULT_TYPES.DOCUMENT && entry.documentCollection === "JournalEntry") {
-                const storyJournal = game.journal.get(entry.documentId);
+            if (entry.type === CONST.TABLE_RESULT_TYPES.DOCUMENT && entry.documentUuid.includes("JournalEntry")) {
+                const storyJournal = await fromUuid<JournalEntry>(entry.documentUuid);
                 if (storyJournal) {
                     const pages = [...storyJournal.pages];
                     journalContent = pages[0].text.content?.replaceAll("</p>", "</p>\n");
                 } else {
                     errorString = `Journal Entry ${entry.name} not found inside your world`;
                 }
-            } else if (entry.type === CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
+            } else if (
+                entry.type === CONST.TABLE_RESULT_TYPES.DOCUMENT &&
+                entry.documentUuid.startsWith("Compendium.")
+            ) {
                 /** entity type 2 is when an entity inside a compendium is linked */
-                let nameEntry = foundry.utils.getProperty(
-                    entry,
-                    `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME}`,
-                )
-                    ? foundry.utils.getProperty(
-                          entry,
-                          `flags.${CONSTANTS.MODULE_ID}.${CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME}`,
-                      )
+                let nameEntry = getFlag(entry, CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME)
+                    ? getFlag(entry, CONSTANTS.FLAGS.GENERIC_RESULT_ORIGINAL_NAME)
                     : entry.text;
                 const entity = await BRTUtils.findInCompendiumByName(entry.documentCollection, nameEntry);
                 if (!entity) {
@@ -69,37 +91,32 @@ export class StoryBuilder {
                 Logger.error(errorString, true);
             }
         }
-        // Logger.log("this._storyTokens ", this._storyTokens);
-        // Logger.log("story ", this._story);
     }
 
     /**
      *
      * @param {string} storyDefinition
      */
-    async _parseStoryDefinition(storyDefinition) {
-        const PARSE_MODE = {
-            NONE: 0,
-            DEFINITION: 1,
-            STORY: 2,
-            STORYGM: 3,
-        };
-
+    async _parseStoryDefinition(storyDefinition: string) {
         /** remove html spaces and replacing with a space */
         storyDefinition = storyDefinition.replace(/(&nbsp;|<br>)+/g, " ");
-        //splt the content by lines
-        let lines = storyDefinition.split(/\r\n|\r|\n/);
-        //remove empty lines
-        lines = lines.filter((line) => {
-            let lineTmp = line;
-            return lineTmp?.replaceAll("<p>", "")?.replaceAll("</p>", "").trim().length > 0;
-        });
+        const doc = document.implementation.createHTMLDocument();
 
-        let parseMode = PARSE_MODE.DEFINITION;
+        //split the content by lines
+        const lines = Iter.from(storyDefinition.split(/\r?\n/g))
+            .map((line) => {
+                doc.body.innerHTML = line;
+                return {
+                    text: doc.body.textContent?.trim() ?? "",
+                    rawHtml: line,
+                };
+            })
+            .filter(({ text }) => text.length > 0);
 
-        for (const line of lines) {
-            // Logger.log("LINE ", line);
-            const sectionMatch = /.*#([a-zA-Z]+)/.exec(line);
+        let parseMode: Values<typeof PARSE_MODE> = PARSE_MODE.DEFINITION;
+
+        for (const { text, rawHtml } of lines) {
+            const sectionMatch = SECTION_HEADER_REGEX.exec(text);
             if (sectionMatch) {
                 switch (sectionMatch[1].toLowerCase()) {
                     case "story":
@@ -114,11 +131,12 @@ export class StoryBuilder {
                 }
             } else {
                 if (parseMode === PARSE_MODE.STORY) {
-                    this._story += line;
+                    this._story += rawHtml;
                 } else if (parseMode === PARSE_MODE.STORYGM) {
-                    this._storyGm += line;
+                    this._storyGm += rawHtml;
                 } else if (parseMode === PARSE_MODE.DEFINITION) {
-                    const matches = /\s*<p>(.+)\sas\s(.+)<\/p>/i.exec(line);
+                    // TODO: make this regex a little more robust
+                    const matches = /(.+)\sas\s(.+)/i.exec(text);
                     if (matches) {
                         await this._processDefinition(matches[1], matches[2]);
                     }
@@ -133,10 +151,8 @@ export class StoryBuilder {
      * @param {string} definitionName
      * @returns
      */
-    async _processDefinition(defValue, definitionName) {
-        // Logger.log("value ", defValue);
-
-        const match = /{ *([^}]*?) *}/.exec(definitionName);
+    async _processDefinition(defValue: string, definitionName: string) {
+        const match = /{\s*([^}]+?)\s*}/.exec(definitionName);
         if (!match) {
             Logger.error(
                 `definition error, ${definitionName} is malformed. After keyword AS we expect a name in brackets {}`,
@@ -150,7 +166,7 @@ export class StoryBuilder {
             return;
         }
 
-        // Logger.log("definition ", definition);
+        // TODO: Remove or actually implement this
         const regexIF = /IF\s*\((.+)\)/;
         const ifMatch = regexIF.exec(defValue);
         let conditionMet = true;
@@ -162,10 +178,10 @@ export class StoryBuilder {
         if (!conditionMet) {
             return;
         }
-        const regexTable = /\s*@(RollTable|Compendium)\[ *([^\]]*?) *\]/;
+        const regexTable = /@(RollTable|Compendium)\[\s*([^\]]*?)\s*\]/;
         const tableMatch = regexTable.exec(defValue);
         let valueResult;
-        /** there is a table definition on the left of the AS */
+        /** there is a table definition on the left f the AS */
         if (tableMatch) {
             /** if it's a compendium the match is 'tablename.id' if it's a rolltable the match is directly the id */
 
@@ -174,7 +190,7 @@ export class StoryBuilder {
             const compendiumName = out.compendiumName;
             let table;
             if (compendiumName) {
-                table = await BRTUtils.findInCompendiumById(compendiumName, tableId);
+                table = await BRTUtils.findInCompendiumById<"RollTable">(compendiumName, tableId);
             } else {
                 table = getRollTableSync(tableId);
             }
@@ -201,18 +217,18 @@ export class StoryBuilder {
             }
 
             const tableResult = draw.results[0];
-            if (tableResult.type !== 0) {
+            if (tableResult.type !== "text") {
                 Logger.warn(`only text result from table are supported at the moment, check table ${table.name}`, true);
             }
             valueResult = tableResult.text;
         } else {
-            const regexRoll = /\s*\[\[ *([^\]]*?) *\]\]/;
+            const regexRoll = /\s*\[\[\s*([^\]]*?)\s*\]\]/;
             /** if no table match, lets check for a formula */
             const rollMatch = regexRoll.exec(defValue);
             if (rollMatch) {
                 const rollFormula = rollMatch[1];
                 try {
-                    valueResult = new Roll(rollFormula).evaluateSync().total || 0;
+                    valueResult = (await new Roll(rollFormula).evaluate()).total || 0;
                 } catch (e) {
                     Logger.error(e.message, false, e);
                     valueResult = 0;
@@ -242,23 +258,30 @@ export class StoryBuilder {
      * @param {*} story
      * @returns {string}
      */
-    _generateStory(story) {
+    _generateStory(story: string) {
         if (!story) {
             Logger.warn(`No story is been passed in th correct format`, true);
             return story;
         }
-        const regex = /{ *([^}]*?) *}/g;
-        let replacedStory = story;
-        let matches;
-
-        while ((matches = regex.exec(story)) != null) {
-            const value = foundry.utils.getProperty(this._storyTokens, matches[1]);
+        const regex = /{\s*(?<name>[^}]*?)\s*}/dg;
+        let lastIndex = 0;
+        let storyParts: string[] = [];
+        for (const { indices: [[start, end]] = [], groups: { name } = { name: "" } } of story.matchAll(regex)) {
+            if (start !== lastIndex) {
+                storyParts.push(story.slice(lastIndex, start));
+            }
+            const value = foundry.utils.getProperty(this._storyTokens, name) as string;
             if (!value) {
-                Logger.error(`cannot find a value for token ${matches[1]} in #story definition`, true);
+                Logger.error(`cannot find a value for token ${name} in #story definition`, true);
                 continue;
             }
-            replacedStory = replacedStory.replace(matches[0], value);
+            storyParts.push(value);
+            lastIndex = end;
         }
-        return replacedStory;
+        if (lastIndex < story.length) {
+            storyParts.push(story.slice(lastIndex));
+        }
+
+        return storyParts.join("");
     }
 }

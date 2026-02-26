@@ -8,6 +8,24 @@ interface RequiredModules {
     "item-piles": true;
 }
 
+declare global {
+    // parseInt works fine with numbers as well but the default type only accepts strings
+    declare function parseInt(value: string | number, radix?: number): number;
+
+    // These are to make the `.include` and `.has` methods actually useful/usable
+    interface Array<T> {
+        includes<U>(input: T extends U ? U : T): input is T extends U ? T : never;
+    }
+
+    interface ReadonlyArray<T> {
+        includes<U>(input: T extends U ? U : T): input is T extends U ? T : never;
+    }
+
+    interface Set<T> {
+        has<U>(input: T extends U ? U : T): input is T extends U ? T : never;
+    }
+}
+
 declare module "fvtt-types/configuration" {
     namespace Hooks {
         interface HookConfig {
@@ -33,7 +51,7 @@ declare module "fvtt-types/configuration" {
     interface SettingConfig {
         "better-rolltables.add-roll-on-compendium-contextmenu": boolean;
         "better-rolltables.add-roll-on-rolltable-contextmenu": boolean;
-        "better-rolltables.show-reroll-button": boolean;
+        "better-rolltables.show-reroll-buttons": boolean;
         "better-rolltables.show-warning-before-reroll": boolean;
         "better-rolltables.show-open-buttons": boolean;
         "better-rolltables.roll-table-from-journal": boolean;
@@ -121,12 +139,11 @@ declare module "fvtt-types/configuration" {
                 "brt-use-percentage": boolean;
                 "brt-use-dynamic-dc": boolean;
                 "table-currency-string": string;
+                "loot-actor-name": string;
             };
         };
         ChatMessage: {
-            "better-rolltables": {
-                "brt-hidden-table": boolean;
-            };
+            "better-rolltables": {};
         };
         TableResult: {
             "better-rolltables": {
@@ -138,6 +155,12 @@ declare module "fvtt-types/configuration" {
                 "brt-result-original-quantity": string;
                 "brt-result-custom-quantity": string;
                 "brt-result-formula.formula": string;
+                "brt-result-dynamic-dc-value": string;
+                "brt-dc-value": number;
+                "brt-skill-value": string;
+                "brt-percentage-low-value": number;
+                "brt-percentage-high-value": number;
+                "brt-hidden-table": boolean;
             };
         };
     }

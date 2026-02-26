@@ -12,6 +12,7 @@ Value:: = '"' [a-zA-Z] '"'
 */
 
 export class StoryBoolCondition {
+    constructor(private condition: string) {}
     evaluate() {
         return true;
     }
